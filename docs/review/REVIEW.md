@@ -243,3 +243,7 @@ Codex solo llegó a dos párrafos de la cuarta pasada (no existe `CODEX-DEEP.md`
 Resultado de comparar inventario y modelo: **servicios, workflows, unidades del toolset, plugins, servidores MCP y proveedores, todos presentes**. Huecos que se cerraron: Caddy, 5 workflows, 3 unidades del toolset, 3 bundles de plugins, Kubernetes. Quedan sin elemento propio: las 404 variables de configuración (están en el JSON) y los 41 paquetes del sandbox (un solo elemento con la lista). Estado del modelo: 317 elementos, 190 relaciones, 23 vistas.
 
 Programas necesarios, comprobados aquí: todos instalados (Docker 29.10.1, Python 3.13.12, uv 0.13.13, Node 24.22.3, pnpm 11.25.0, make 4.4.1, git 2.56.1, cargo 1.100.1, Ollama 0.40.23, gh 2.106.1). Para correr el stack solo hace falta Docker con el demonio arrancado.
+
+## 26. Pasada profunda de Claude (puntos 2-6 que Codex no terminó)
+
+Informe: [DEEP-PASS.md](DEEP-PASS.md). Lo más importante, **probado en vivo contra el stack local**: con `make up` la API escucha en `0.0.0.0:8000` y responde 200 con datos a una petición sin credenciales, tanto por `localhost` como por una IP no loopback; el guard solo bloquea `Host` ajeno y `Origin` de otras webs (403), no a un cliente que no sea navegador. Incluye: seguridad en detalle, modelos locales (Ollama alcanzable desde el contenedor, y el riesgo del razonamiento de Qwen3.5), cinco ideas propias de más barata a más cara, 12 casos documentación-frente-a-código y la evolución de los últimos 30 días con qué archivos no tocar en el fork.
