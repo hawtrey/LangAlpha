@@ -68,7 +68,7 @@ Verdad en Postgres (ledger de runs + locks advisory); Redis solo coordinación y
 ## 7. Base de datos **[código]**
 
 - `psycopg3` async, sin ORM; dos pools (datos de app y checkpointer de LangGraph). `langgraph-checkpoint-postgres>=3.2.0,<4`.
-- 176 archivos en `migrations/versions/` (Alembic con SQL crudo) y una cadena propia por pack con su tabla de versión. `python -m src.packs.migrate upgrade` corre la base y luego los packs bajo un lock advisory; el servidor no arranca con revisiones pendientes. La imagen backend migra al arrancar salvo `SKIP_MIGRATIONS=1`.
+- 176 archivos en `migrations/versions/` y la cabeza de la cadena base es la revisión 177 (Alembic con SQL crudo) y una cadena propia por pack con su tabla de versión. `python -m src.packs.migrate upgrade` corre la base y luego los packs bajo un lock advisory; el servidor no arranca con revisiones pendientes. La imagen backend migra al arrancar salvo `SKIP_MIGRATIONS=1`.
 - Tablas (extraídas de los `CREATE TABLE`, lista parcial), agrupadas:
   - **Conversación**: `conversation_threads`, `conversation_queries`, `conversation_responses`, `conversation_usages`, `conversation_feedback`, `thread_transcripts`, `thread_transcript_files`, `thread_search_turns`, `thread_handles`, `turn_slices`.
   - **Ejecución**: `computer_runs`, `command_runs`, `subagent_runs`, `subagent_tasks`, `task_run_slices`, `hook_outbox`, `hook_executor_presence`, `idle_compactions`.
@@ -112,7 +112,7 @@ Verdad en Postgres (ledger de runs + locks advisory); Redis solo coordinación y
 - **Cifrado de columnas**: `database/encrypted_columns.py`.
 - **Sandbox**: barrera de Chrome contra hosts de metadatos cloud; `mcp_sanitize.py` y `LeakDetectionMiddleware`.
 
-**Riesgo real a tener en cuenta [código]:** si `SUPABASE_URL` no está definido, **la autenticación se omite y todas las peticiones se atribuyen a una identidad local** (docstring de `jwt_bearer.py`). Es lo previsto para desarrollo; no expongas una instancia así a Internet. El proyecto lo separa con `HOST_MODE=oss|platform` y `settings.multi_user()` **[doc]**.
+**Riesgo real a tener en cuenta [código, corregido tras revisión de Codex]:** la autenticación se omite según `HOST_MODE`, **no** según `SUPABASE_URL`. `verify_jwt_token` (`src/server/auth/jwt_bearer.py:288`) devuelve la identidad local `LOCAL_DEV_USER_ID` siempre que `HOST_MODE == "oss"`, que es el valor por defecto si la variable no está definida (`src/config/env.py:98-111`); poner `SUPABASE_URL` por sí solo no cambia el modo. El docstring del mismo archivo (líneas 9-11 y 285-286) dice lo contrario y está desfasado. En modo OSS se aplica además un control de propietario (`owner_requests.refuse_unless_owner`, `src/server/auth/owner_requests.py:71-79`): sin `OWNER_SECRET` y fuera de la app de escritorio, cualquier petición que no nombre el host del sandbox pasa por propietaria. No expongas una instancia OSS a Internet.
 
 ## 12. Modelos LLM **[código]**
 
@@ -156,7 +156,7 @@ Verdad en Postgres (ledger de runs + locks advisory); Redis solo coordinación y
 - **Fronteras de capas**: cualquier import cruzado rompe CI.
 - **Dependencias con pin deliberado** (apartado 14). Subir `langgraph` y bajar luego deja hilos sin poder resumir.
 - **Imagen backend**: raíz de solo lectura; todo lo que escriba fuera de `/tmp` y `$HOME` falla en Kubernetes.
-- **Auth omitida sin `SUPABASE_URL`** (apartado 11).
+- **Auth omitida en `HOST_MODE=oss`** (por defecto), sin depender de `SUPABASE_URL` (apartado 11).
 
 ## 18. Qué no verifiqué
 
@@ -185,3 +185,13 @@ Fuente: lo que devolvieron las páginas; no verifiqué precios ni cifras con otr
 ## 20. Montar el stack
 
 Ver [STACK-SETUP.md](STACK-SETUP.md): requisitos comprobados en esta máquina (el demonio de Docker no estaba arrancado), pasos de `make up`, claves, el proveedor local `ollama` y riesgos.
+
+## 21. Segunda revisión (Codex) y su contraste
+
+Informe completo: [CODEX-FINDINGS.md](CODEX-FINDINGS.md) (6 apartados, 13 hallazgos de seguridad, ~450 referencias a código; lo generó Codex, de solo lectura y sin ejecutar nada). Lo que contrasté yo con el código:
+
+- **Confirmado y corregido:** la auth local depende de `HOST_MODE=oss` y no de `SUPABASE_URL` (`jwt_bearer.py:288`); el apartado 11 ya refleja esto.
+- **Confirmado:** `mcp_client_runtime.py:778` y `:801` imprimen `Arguments: {arguments}` completos en stderr cuando falla una tool MCP; si un argumento lleva un secreto, llega al log y al agente.
+- **Confirmado en vivo:** `docker-compose.yml:109` publica el backend en `0.0.0.0:8000` (lo vi con `docker ps`).
+- **Sin contrastar por mí** (solo los leí en su informe): preview con cabeceras en Redis (`preview_capabilities.py`), vault materializado en la raíz compartida del computer (`assets.py:174-185`), política de órdenes (`trading_permission.py`) y excepción de `AuthContext` en la web que puede parecer sesión activa con llamadas 401.
+- Los 5 hallazgos principales de Codex: (1) exposición del backend en modo OSS, (2) secretos en diagnósticos MCP, (3) confianza compartida entre workspaces y alcance del vault, (4) credenciales de preview en Redis, (5) órdenes gobernadas y su pregunta por orden configurable.

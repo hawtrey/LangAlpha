@@ -60,7 +60,7 @@ Obligatorias: **ninguna** para arrancar. Con cero claves tienes precios de Yahoo
 
 ## 6. Riesgos al montarlo
 
-1. **Sin login:** en modo `oss` quien llegue al servidor actúa como tú, con tus brókers conectados. Mantenlo en tu máquina o red privada.
+1. **Sin login:** en `HOST_MODE=oss` (el valor por defecto, con o sin `SUPABASE_URL`) la API trata a quien llegue como el usuario local, con tus brókers conectados. Mantenlo en tu máquina o red privada.
 2. **Puerto 8000:** con `make up` la API escucha en todas las interfaces (los sandboxes Docker en Linux la alcanzan por el puente). La web solo en tu máquina. Bloquea el 8000 en el firewall.
 3. **Trading:** las órdenes son herramientas directas con aprobación por orden y un token de un solo uso verificado en el relay; los brókers que lista la web son Robinhood, Interactive Brokers, moomoo y Webull. No conectes brókers reales hasta haber probado en papel.
 4. **Recursos:** los sandboxes Docker comparten CPU, memoria y disco de tu PC; con tu RTX 3080 casi llena (~9,6 de 10 GB) por Ollama a 64 k de contexto, para un modelo local grande y Docker a la vez conviene cargar uno solo.
