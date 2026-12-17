@@ -21,6 +21,6 @@ jobs:
           git fetch upstream main
           git merge --no-edit upstream/main
           # GITHUB_TOKEN cannot push workflow-file changes: keep ours
-          git checkout HEAD^1 -- .github/workflows 2>/dev/null && git commit --amend --no-edit || true
+          if git rev-parse -q --verify HEAD^2 >/dev/null; then git checkout HEAD^1 -- .github/workflows && git commit -q --amend --no-edit; fi
           python3 docs/stack-map/build.py && git add -A docs/stack-map && (git commit -q -m "docs: regenerate stack map" || true)
           git push origin custom
