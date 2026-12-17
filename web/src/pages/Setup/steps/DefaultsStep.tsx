@@ -91,7 +91,11 @@ function DefaultsForm({ prefsLoaded, prefsFailed }: { prefsLoaded: boolean; pref
   const backgroundFill = !backgroundModel && primaryModel && prefsLoaded ? suggestBackgroundModel(slotModels, primaryModel) : undefined;
   if (backgroundFill) setBackgroundModel(backgroundFill);
 
-  const canContinue = prefsLoaded && Boolean(primaryModel && backgroundModel);
+  // Only Claude Code is connected: it offers no Background model (it makes no plain
+  // chat call), so the slot may stay unset. The server then runs the deployment's
+  // Background model, and a Background job that cannot run only skips its result.
+  const noBackgroundChoice = Object.keys(slotModels).length === 0;
+  const canContinue = prefsLoaded && Boolean(primaryModel && (backgroundModel || noBackgroundChoice));
 
   // ---------------------------------------------------------------------------
   // Handlers
@@ -124,7 +128,7 @@ function DefaultsForm({ prefsLoaded, prefsFailed }: { prefsLoaded: boolean; pref
 
       await updatePreferences.mutateAsync(splitPreferenceWrite({
         preferred_model: primaryModel,
-        preferred_background_model: backgroundModel,
+        preferred_background_model: backgroundModel || null,
         compaction_model: compaction,
         fetch_model: fetchModel,
         fallback_models: advancedModels.fallbackModels,

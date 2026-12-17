@@ -216,3 +216,32 @@ describe('DefaultsStep before the preferences arrive', () => {
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
   });
 });
+
+describe('DefaultsStep with only Claude Code connected', () => {
+  it('lets Continue through with no Background model, and saves it unset', async () => {
+    h.models = { 'claude-code': { models: ['claude-code-row'] } };
+    h.slotModels = {};
+    // Nothing fills the primary from an empty slot list: it is the user's own pick.
+    h.preferences = { model_preference: { preferred_model: 'claude-code-row' } };
+    renderWithProviders(<DefaultsStep />);
+    expect(primary().value).toBe('claude-code-row');
+    expect(background().value).toBe('');
+
+    const next = screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement;
+    expect(next.disabled).toBe(false);
+    fireEvent.click(next);
+
+    await waitFor(() => expect(h.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(h.mutateAsync.mock.calls[0][0]).toMatchObject({
+      model_preference: { preferred_model: 'claude-code-row', preferred_background_model: null },
+    });
+  });
+
+  it('blocks Continue until a primary is picked, even with no Background on offer', () => {
+    h.models = { 'claude-code': { models: ['claude-code-row'] } };
+    h.slotModels = {};
+    renderWithProviders(<DefaultsStep />);
+    expect(primary().value).toBe('');
+    expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
