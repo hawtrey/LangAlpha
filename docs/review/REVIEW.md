@@ -219,3 +219,19 @@ Fuente: una petición GET normal a `https://langalpha.ai/`, `https://docs.langal
 | Región AWS | **No determinable**: Cloudflare oculta el origen. La cifra "AWS US East" que cité en §19 viene del texto de la propia web, no de una señal técnica | — |
 
 Coherencia con el repo: la home usa React + Vite, igual que `web/` (React 19, Vite 8), aunque no puedo afirmar que sea el mismo código. No se leyó nada autenticado.
+
+## 24. Contraste propio de los hallazgos pendientes (tras agotarse los tokens de Codex)
+
+Codex solo llegó a dos párrafos de la cuarta pasada (no existe `CODEX-DEEP.md`). Esto lo comprobé yo abriendo el código.
+
+**Órdenes gobernadas, dos excepciones a "un solo envío" [código]**
+- *Reintento tras 401* (`src/server/services/egress/relay.py:836-892`): el reclamo del envío se toma antes (`governed.claim()`, `:845`) y el reintento reusa ese reclamo, con la hipótesis escrita en el comentario de que "un proveedor que rechazó el bearer no ejecutó la llamada". Solo reintenta **una vez** y **solo si la credencial rotó** (`current.generation > rejected.generation`, `:877`); si no, marca `needs_reauth`. Es una hipótesis sobre el comportamiento del bróker, no una garantía del sistema.
+- *Reapertura si el bróker pide más datos* (`governed_reply.py:83-100`, `order_frames.py:65-85`, `order_attempts.py:298-325`): si la respuesta es una pregunta (`asks_for_input`), `reopen_dispatch` devuelve `dispatched_at` a nulo para que la continuación lo reclame. Si la aprobación caducó mientras tanto, la orden pasa a `refused` en vez de reabrirse. Si falla la reapertura, la continuación encuentra el envío tomado y se rechaza: **falla cerrado**.
+- Matiz: ambos mecanismos dependen de interpretar la respuesta del bróker (un 401, o el texto que `asks_for_input` reconoce). Un bróker que ejecutara y aun así devolviera 401 o una pregunta rompería la hipótesis. Esto no lo he podido probar contra ningún bróker real.
+
+**Otros hallazgos verificados**
+- **g) Scrapling distinto [CONFIRMADO]:** backend `scrapling[fetchers]==0.4.7` (`pyproject.toml:57`, fijado por importar módulos privados) y sandbox `scrapling[all]==0.4.15` (`Dockerfile.sandbox:170`). Dos versiones y dos conjuntos de extras.
+- **f) Imagen web [CONFIRMADO]:** el último `FROM` de `deploy/Dockerfile.web` es una etapa `alpine` que solo exporta `/dist`; el servidor Caddy es el target `serve`. Hay que construir con `--target serve` (`deploy/k8s/README.md:199-204`); sin él se obtiene una imagen que no sirve HTTP.
+- **d) AuthContext [CONFIRMADO, y está documentado en el propio código]:** con `VITE_HOST_MODE=platform` y sin `VITE_SUPABASE_URL/_KEY`, `AuthProvider` muestra la UI "local-dev" firmada y escribe un `console.error`; las peticiones salen sin autenticar y el backend las rechaza (`web/src/contexts/AuthContext.tsx:96-112`).
+- **e) R2 [CONFIRMADO]:** ningún `.py` de `src/` lee `R2_*`; `_configured_bucket` solo mira `STORAGE_BUCKET_NAME`, `S3_BUCKET_NAME` u `OSS_BUCKET_NAME` (`src/utils/storage/__init__.py:55-71`). Rellenar solo las `R2_*` de `.env.example` deja el almacenamiento desactivado con un aviso. El README y `scripts/configure.sh:516` dicen "pon R2_*", así que **la documentación contradice al código**.
+- **Sin contrastar aún:** a) credenciales de preview en Redis, b) vault en la raíz compartida, c) política de pregunta por orden completa, y los puntos 2-6 del prompt de la cuarta pasada.
