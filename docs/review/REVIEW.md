@@ -195,3 +195,11 @@ Informe completo: [CODEX-FINDINGS.md](CODEX-FINDINGS.md) (6 apartados, 13 hallaz
 - **Confirmado en vivo:** `docker-compose.yml:109` publica el backend en `0.0.0.0:8000` (lo vi con `docker ps`).
 - **Sin contrastar por mí** (solo los leí en su informe): preview con cabeceras en Redis (`preview_capabilities.py`), vault materializado en la raíz compartida del computer (`assets.py:174-185`), política de órdenes (`trading_permission.py`) y excepción de `AuthContext` en la web que puede parecer sesión activa con llamadas 401.
 - Los 5 hallazgos principales de Codex: (1) exposición del backend en modo OSS, (2) secretos en diagnósticos MCP, (3) confianza compartida entre workspaces y alcance del vault, (4) credenciales de preview en Redis, (5) órdenes gobernadas y su pregunta por orden configurable.
+
+## 22. Tercera pasada (Codex): inventario completo
+
+Informe: [CODEX-STACK.md](CODEX-STACK.md) (1.653 líneas, 22 tareas) y datos estructurados en [stack-inventory.json](stack-inventory.json) (227 dependencias directas, 404 variables de config, 47 modelos, 11 servidores MCP, 14 workflows, 5.876 commits de upstream). Su recuento de evidencia: 1.277 [código], 107 [web], 10 [deducido]; no pudo leer hosting, CDN ni analítica de la web comercial (HTTP 403).
+
+Contrastado por mí con el repo: 5.876 commits en `upstream/main`, 14 workflows (13 de upstream + `sync-upstream.yml`), uid 10001 en backend y 65532 en web (`deploy/k8s/base/*.yaml`), el traslado `af82486cd` (1.506 archivos) y el comportamiento de `_configured_bucket` (`src/utils/storage/__init__.py:55-71`: sin bucket el almacenamiento se desactiva con un aviso).
+Aplicado: sus 7 correcciones al C4 y el arreglo de `sync-upstream.yml` (su hallazgo 3 era real: con HEAD ya merge y upstream sin novedades, el `--amend` reescribía el commit y el push fallaba; ahora solo actúa si el merge acaba de ocurrir).
+Sin contrastar: el resto de sus 10 hallazgos (R2 vs `STORAGE_*`, imagen web que solo exporta, Scrapling fijado distinto en backend y sandbox, CLI en RC en la doc, 20 computers SSH por usuario por defecto).

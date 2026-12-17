@@ -19,8 +19,9 @@ jobs:
           git config user.email "upstream-sync@users.noreply.github.com"
           git remote add upstream https://github.com/ginlix-ai/LangAlpha.git
           git fetch upstream main
+          before=$(git rev-parse HEAD)
           git merge --no-edit upstream/main
           # GITHUB_TOKEN cannot push workflow-file changes: keep ours
-          if git rev-parse -q --verify HEAD^2 >/dev/null; then git checkout HEAD^1 -- .github/workflows && git commit -q --amend --no-edit; fi
+          if [ "$(git rev-parse HEAD)" != "$before" ] && git rev-parse -q --verify HEAD^2 >/dev/null; then git checkout HEAD^1 -- .github/workflows && git commit -q --amend --no-edit; fi
           python3 docs/stack-map/build.py && git add -A docs/stack-map && (git commit -q -m "docs: regenerate stack map" || true)
           git push origin custom

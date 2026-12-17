@@ -8,7 +8,7 @@ model {
     web = client 'Web app' { technology 'React 19 · Vite 8 · Tailwind 4 · TanStack Query'
       description 'UI principal. Monaco, lightweight-charts, Recharts, Mermaid, i18next. Packs propios en web/src/packs.' }
     desktop = client 'Desktop' { technology 'Electron 43'
-      description 'Shell de escritorio. No lleva el bundle web: un deploy web no exige release desktop.' }
+      description 'Abre una URL o ejecuta el stack local incluido en la edición OSS compatible (macOS y Linux).' }
     cli = client 'CLI la' { technology 'TypeScript · esbuild · Node 24'
       description 'Ajustes de plataforma para persona y agente: skills, automations, workspaces, vault.' }
     helper = client 'Helper' { technology 'Rust · tokio · russh'
@@ -64,8 +64,8 @@ model {
     tools = service 'Tools y plugins' {
       description 'Capacidades que usa el agente.'
       lctools = service 'Tools LangChain' { technology 'src/tools' description 'Web, mercado, SEC. Sus docstrings son prompt.' }
-      mcp = service 'Servidores MCP' { technology 'plugins/ · mcp_servers/'
-        description 'yfinance, market_data, alternative_data, firecrawl, research, service, deliverables.' }
+      mcp = service 'Servidores MCP de los bundles' { technology 'plugins/ y soporte en mcp_servers/'
+        description 'Diez servidores stdio y Firecrawl HTTP. Otros bundles aportan solo skills.' }
       data = service 'data_client' { technology 'Python' description 'Protocolo de datos financieros con cadena de fallbacks y caché TTL.' }
       mproto = lib 'market-protocol' { technology 'CMDP' description 'Claves SYMBOL.MIC, venues, calendarios y routing de proveedores.' }
       chartkit = lib 'chartkit' { description 'Capas de gráficos que el código del agente importa en el sandbox.' }
@@ -94,11 +94,11 @@ model {
     obs = service 'Observabilidad' { technology 'Sentry · OpenTelemetry · LangSmith' }
   }
 
-  llmv = external 'Proveedores LLM' { description '47 modelos de 16 proveedores (models.json): openai, anthropic, gemini, deepseek, z-ai, minimax, dashscope, moonshot, xai y vías OAuth (Codex, Grok, Claude, Claude Code).' }
+  llmv = external 'Proveedores LLM' { description 'Catálogo de 47 modelos de 16 proveedores (models.json), variantes, acceso local, OAuth y claves propias.' }
   mkt = external 'Datos de mercado' { description 'yfinance, FMP, EDGAR, tickertick, LangAlpha Data.' }
-  search = external 'Búsqueda y scraping' { description 'Tavily, Firecrawl, scrapling.' }
+  search = external 'Búsqueda y extracción' { description 'Tavily, Serper, Bocha, Exa, Parallel, DeepSeek y Firecrawl.' }
   supa = external 'Supabase' { description 'Auth del frontend.' }
-  hosted = external 'Plataforma alojada langalpha.ai' { description 'Servicio comercial en AWS US East: computers cloud, gateway de canales (Slack, Discord, Telegram, Feishu, iMessage), datos de mercado en vivo y planes Free/Plus/Pro/Max por créditos.' }
+  hosted = external 'Plataforma alojada LangAlpha' { description 'Cuenta, capacidad gestionada, datos de mercado, canales de chat y planes por créditos. La región AWS la cita la web pero no la pude confirmar.' }
   docs = external 'docs.langalpha.ai' { description 'Documentación: conceptos, comparativas, ejemplos, CLI y API HTTP.' }
   ollama = external 'Ollama / LM Studio / vLLM' { description 'Modelos locales: proveedor local con modelos dinámicos, solo en modo OSS (providers.json).' }
   brokers = external 'Brokers' { description 'Conexiones con órdenes gobernadas (grupo trading, solo vía tool directa).' }
@@ -109,7 +109,7 @@ model {
     ci = tool 'GitHub Actions' {
       description '13 workflows en upstream, actions fijadas por SHA.'
       wftest = tool 'Tests' { description 'Push y PR a main: unit backend (con y sin packs), web, libs.' }
-      wfreview = tool 'Claude Code Review' { description 'Revisión automática de cada PR.' }
+      wfreview = tool 'Claude Code Review' { description 'Revisión de PR elegibles fuera de borrador, con camino separado para forks.' }
       wfintegration = tool 'Integración' { description 'fork-integration y sandbox-integration, por rutas del harness.' }
       wfimages = tool 'Sandbox Image' { description 'Reconstruye la imagen al tocar Dockerfile.sandbox o el toolset.' }
       wfrelease = tool 'Releases' { description 'release (CalVer manual), cli-release (tags cli-v*), desktop-release.' }
@@ -168,7 +168,6 @@ model {
   la.tools.lctools -> search
   la.tools.mcp -> search
   la.sandbox.runtimes -> la.tools.chartkit 'import'
-  la.tools.mcp -> brokers 'órdenes'
 
   la.sandbox.runtimes -> la.sandbox.daytona
   la.sandbox.runtimes -> la.sandbox.e2b
@@ -183,7 +182,7 @@ model {
   la.server.runs.sse -> la.redis 'buffer'
   la.server.runs.executor -> la.server.runs.finalization 'fin'
   la.server.runs.finalization -> la.pg 'CAS en el ledger'
-  la.server.runs.recovery -> la.server.runs.finalization 'huérfanas'
+  la.server.runs.recovery -> la.server.runs.coordinator 'finalize_detached_run'
   la.server.runs.recovery -> la.pg 'escanea'
   la.cli -> la.server.approvals 'operaciones sensibles'
   la.server.approvals -> la.web 'pide OK al usuario'
@@ -216,4 +215,36 @@ model {
   dev.rust -> la.helper 'compila'
   dev.desktopbuild -> la.desktop 'empaqueta'
   dev.containers -> la.server 'imagen backend'
+  objectStore = store 'Objetos del usuario' { technology 'S3 compatible o Alibaba OSS' }
+  channelGateway = external 'Gateway de canales'
+  writerGuard = service 'WriterGuard y presencia de procesos'
+  localRuntime = service 'Proveedor local'
+  desktopStack = service 'Stack integrado en escritorio OSS'
+  desktopCache = store 'Valkey de escritorio'
+  syncCustom = tool 'Sincronización del fork custom'
+  sandboxRegistry = external 'GitHub Container Registry'
+  npmRegistry = external 'npm'
+  githubReleases = external 'GitHub Releases'
+  updatesR2 = store 'Feed de actualizaciones OSS en R2'
+
+  la.server.drive -> objectStore 'Subidas multipart cuando hay bucket'
+  la.server.api -> channelGateway 'Configuración de canales habilitados'
+  la.server.runs.coordinator -> writerGuard 'Protección de escrituras'
+  writerGuard -> la.pg 'Pool de escritura y locks de presencia'
+  la.server.runs.coordinator -> la.pg 'finalize_run para ejecuciones sin dueño'
+  la.server.api -> la.server.egress 'MCP directo sobre HTTP'
+  la.sandbox.runtimes -> localRuntime 'Ejecución local cuando se ofrece'
+  la.desktop -> desktopStack 'Opción local en macOS y Linux'
+  desktopStack -> la.web 'Sirve la SPA empaquetada'
+  desktopStack -> la.server.api 'Arranca el backend incluido'
+  desktopStack -> desktopCache 'Arranca Valkey local'
+  dev.gh -> syncCustom 'Cron o ejecución manual'
+  syncCustom -> dev.gh 'Integra upstream/main en custom'
+  dev.ci.wfimages -> sandboxRegistry 'sandbox latest y sha'
+  dev.ci.wfrelease -> npmRegistry 'CLI con procedencia'
+  dev.ci.wfrelease -> githubReleases 'Borrador CalVer y desktop OSS'
+  dev.ci.wfnightly -> githubReleases 'Reemplaza desktop-oss-nightly'
+  dev.ci.wfrelease -> updatesR2 'Canal de la versión'
+  dev.ci.wfnightly -> updatesR2 'Canal nightly'
+  la.desktop -> updatesR2 'Comprueba actualizaciones si tiene feed'
 }
