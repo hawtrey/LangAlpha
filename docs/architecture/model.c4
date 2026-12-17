@@ -20,10 +20,29 @@ model {
       api = service 'API + SSE' { technology 'FastAPI'
         description 'POST /threads/{id}/messages: resuelve LLM, construye el grafo y emite SSE con buffer en Redis para reconectar.' }
       auth = service 'Auth' { technology 'PyJWT · Supabase' }
-      packs = service 'Packs' { technology 'src/packs · finance'
-        description 'Áreas de producto enchufables: rutas, tools, subagentes, skills, migraciones propias y su lado web.' }
+      packs = service 'Packs' { technology 'src/packs'
+        description 'Áreas de producto enchufables: rutas, tools, subagentes, skills, migraciones propias y su lado web. Contrato en CONTRACT.txt.'
+        finance = service 'Pack finance' { technology 'src/packs/finance' description 'Mercado, SEC, órdenes gobernadas, capas de mercado; subagentes data-prep y equity-analyst.' }
+        sample = service 'Pack de ejemplo' { technology 'examples/packs/example' description 'Plantilla para crear un pack nuevo.' }
+      }
       sshgw = service 'SSH gateway' { technology 'asyncssh' description 'Pasarela de túneles para computers SSH.' }
       preview = service 'Preview proxy' { technology 'websockets · tld' description 'Previsualiza apps que corren en el sandbox.' }
+      runs = service 'Ciclo de vida de una ejecución' {
+        technology 'src/server/services/runs'
+        description 'Admisión → coordinador → ejecutor → finalización, más recuperación y producción de SSE. Verdad en Postgres (ledger + locks advisory).'
+        admission = service 'Admisión' { technology 'begin_run (admission.py:478)' description 'Dedup de reenvíos, steers, comprobaciones de arranque.' }
+        coordinator = service 'RunCoordinator' { technology 'coordinator.py:179' description 'Dueño del ciclo de la ejecución; una sola finalización.' }
+        executor = service 'LocalRunExecutor' { technology 'executor.py:133' description 'Contexto de ejecución del worker; nunca la verdad de liveness.' }
+        sse = service 'SSE producer' { technology 'sse_producer.py' description 'Eventos del chat, con buffer en Redis para reconectar.' }
+        finalization = service 'Finalización CAS' { technology 'drive_finalize_cas (finalization.py:397)' description 'Transición terminal única, con UPDATE guardado.' }
+        recovery = service 'RecoveryScanner' { technology 'recovery.py:64' description 'Recupera ejecuciones huérfanas tras caída de un worker.' }
+      }
+      approvals = service 'CLI approvals' { technology 'dependencies/cli_approval' description 'Aprobación del usuario en la app antes de borrados, workspaces nuevos, secretos o trabajo en otro computer.' }
+      egress = service 'Egress relay' { technology 'services/egress' description 'Concesiones, auth del sandbox y paso de streaming; vía obligada de las tools directas (trading).' }
+      setup = service 'Setup step' { technology 'HOST_MODE=oss · /api/v1/setup' description 'Claves de proveedores y sandbox fijadas en la app, cifradas en deployment_settings.' }
+      autom = service 'Automatizaciones y wakeups' { technology 'services/automation_* · database/wakeups' description 'Turnos futuros por hora, cron, precio u orden; entrega de resultados.' }
+      forks = service 'Forks' { technology 'services/forks' description 'Hilo nuevo con checkpoint propio y turnos previos prestados.' }
+      drive = service 'Drive y memos' { technology 'services/drive · livefs' description 'Archivos y memoria del usuario; la memoria se sirve al sandbox por FUSE.' }
     }
 
     harness = service 'Harness (agente)' {
@@ -31,7 +50,10 @@ model {
       description 'El agente. No importa nada del servidor ni de packs: lo recibe todo por partes y host.'
       agent = service 'Agente' { technology 'create_agent + middleware'
         description 'Roles por turno: Analyst (en un workspace) y Chief of Staff (sin workspace, ve todos).' }
-      mw = service 'Middleware' { description 'Compactación, runtime_context, memoria, contexto de miembro.' }
+      mw = service 'Middleware' { technology '~40 middlewares (agent.py:833-1610)'
+        description 'Guardas (LeakDetection, RepeatCallGuard, ProtectedPath, CreditGate), contexto (runtime_context, FrozenPrompt, member_context), caché (AnthropicPromptCaching), resiliencia (EmptyToolCallRetry, ReasoningCompatibility), plan, steering, subagentes en background.' }
+      memory = service 'Memoria y scratchpad' { technology 'BaseStore LangGraph · compaction/notes.py'
+        description 'Memoria de usuario y workspace; scratchpad por hilo con notas de checkpoint.' }
       sub = service 'Subagentes' { technology 'deepagents' }
       ptc = service 'PTC' { technology 'ExecuteCode · ToolFunctionGenerator'
         description 'Programmatic Tool Calling: el modelo escribe Python que importa wrappers de MCP; los datos crudos se quedan en el sandbox.' }
@@ -52,8 +74,14 @@ model {
 
     sandbox = service 'Sandbox / Computer' {
       description 'Un ordenador completo por usuario; cada workspace es una carpeta en él.'
-      runtimes = service 'Runtimes' { technology 'jobs · browser · livefs · toolset · supervisor'
-        description 'Comandos en background, navegador (Playwright), montaje de memoria/transcripciones.' }
+      runtimes = service 'Runtimes del computer' {
+        description 'Lo que corre dentro de cada computer.'
+        jobs = service 'Jobs en background' { description 'Cada Bash/ExecuteCode es un job desacoplado; si pasa de 5 min se entrega al hilo (command_runs).' }
+        browser = service 'Browser runtime' { technology 'Chrome + agent-browser' description 'Un Chrome por computer, compartido por los hilos; política contra hosts de metadatos cloud.' }
+        livefs = service 'File mount (livefs)' { technology 'FUSE · /mnt/livefs' description 'Memoria, perfil, automatizaciones y transcripciones como archivos.' }
+        toolset = service 'Toolset' { technology 'units.json · wheels con digest' description 'Herramientas de la imagen que cambian sin reconstruirla; los packs añaden wheels.' }
+        supervisor = service 'Supervisor' { technology 'supervisor_runtime' description 'Demonio del sandbox (no leí su código).' }
+      }
       daytona = external 'Daytona' { description 'Proveedor cloud.' }
       e2b = external 'E2B' { description 'Proveedor cloud.' }
       docker = external 'Docker local' { technology 'aiodocker' }
@@ -66,7 +94,7 @@ model {
     obs = service 'Observabilidad' { technology 'Sentry · OpenTelemetry · LangSmith' }
   }
 
-  llmv = external 'Proveedores LLM' { description 'Anthropic, OpenAI, Google, DeepSeek, OpenRouter, Qwen, Z.ai (BYOK).' }
+  llmv = external 'Proveedores LLM' { description '47 modelos de 16 proveedores (models.json): openai, anthropic, gemini, deepseek, z-ai, minimax, dashscope, moonshot, xai y vías OAuth (Codex, Grok, Claude, Claude Code).' }
   mkt = external 'Datos de mercado' { description 'yfinance, FMP, EDGAR, tickertick, LangAlpha Data.' }
   search = external 'Búsqueda y scraping' { description 'Tavily, Firecrawl, scrapling.' }
   supa = external 'Supabase' { description 'Auth del frontend.' }
@@ -75,7 +103,15 @@ model {
   dev = system 'Desarrollo del creador' {
     description 'Deducido del repo: no es una lista oficial de sus herramientas.'
     gh = tool 'GitHub + Dependabot' { description 'PRs, issues, releases. Dependabot semanal con 7 días de cooldown; actions fijadas por SHA.' }
-    ci = tool 'GitHub Actions' { description '13 workflows upstream: tests, integración, helper, sandbox image, releases CLI/desktop/web, nightly, yahoo-live.' }
+    ci = tool 'GitHub Actions' {
+      description '13 workflows en upstream, actions fijadas por SHA.'
+      wftest = tool 'Tests' { description 'Push y PR a main: unit backend (con y sin packs), web, libs.' }
+      wfreview = tool 'Claude Code Review' { description 'Revisión automática de cada PR.' }
+      wfintegration = tool 'Integración' { description 'fork-integration y sandbox-integration, por rutas del harness.' }
+      wfimages = tool 'Sandbox Image' { description 'Reconstruye la imagen al tocar Dockerfile.sandbox o el toolset.' }
+      wfrelease = tool 'Releases' { description 'release (CalVer manual), cli-release (tags cli-v*), desktop-release.' }
+      wfnightly = tool 'Desktop nightly' { description 'Compilación nocturna 07:17 UTC.' }
+    }
     claudeci = tool 'Claude Code Action' { technology 'anthropics/claude-code-action'
       description 'Revisión automática de PRs (claude-code-review) y respuesta a @claude en issues.' }
     aidocs = tool 'AGENTS.md / CLAUDE.md' { description 'Cada módulo lleva su AGENTS.md: el repo está escrito para ser leído por agentes.' }
@@ -133,6 +169,31 @@ model {
   la.sandbox.runtimes -> la.sandbox.docker
   la.sandbox.runtimes -> la.sandbox.ssh
 
+  la.server.api -> la.server.runs.admission 'begin_run'
+  la.server.runs.admission -> la.server.runs.coordinator
+  la.server.runs.coordinator -> la.server.runs.executor
+  la.server.runs.executor -> la.harness.agent 'ejecuta el grafo'
+  la.server.runs.executor -> la.server.runs.sse 'eventos'
+  la.server.runs.sse -> la.redis 'buffer'
+  la.server.runs.executor -> la.server.runs.finalization 'fin'
+  la.server.runs.finalization -> la.pg 'CAS en el ledger'
+  la.server.runs.recovery -> la.server.runs.finalization 'huérfanas'
+  la.server.runs.recovery -> la.pg 'escanea'
+  la.cli -> la.server.approvals 'operaciones sensibles'
+  la.server.approvals -> la.web 'pide OK al usuario'
+  la.sandbox.runtimes -> la.server.egress 'llamadas con token'
+  la.server.egress -> brokers 'tools directas'
+  la.sandbox.runtimes.livefs -> la.server.drive 'FUSE ↔ /api/v1/livefs'
+  la.server.setup -> la.pg 'deployment_settings cifrada'
+  la.server.autom -> la.server.runs.admission 'dispara turnos'
+  la.server.autom -> la.pg 'wakeups, automations'
+  la.server.forks -> la.pg 'checkpoint propio'
+  la.server.drive -> la.pg 'drive_*'
+  la.harness.agent -> la.harness.memory
+  la.server.packs.finance -> la.harness.sub 'data-prep, equity-analyst'
+  la.server.packs.finance -> la.pg 'cadena de migraciones propia'
+  dev.ci.wfimages -> la.sandbox 'imagen del sandbox'
+  dev.ci.wfreview -> dev.claudeci 'usa'
   creator -> dev.gh 'PRs / releases'
   dev.gh -> dev.ci 'dispara'
   dev.ci -> dev.claudeci 'review de PR'

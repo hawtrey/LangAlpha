@@ -15,6 +15,26 @@ views {
     title 'Cómo se desarrolla (deducido del repo)'
     include *, la.server, la.harness, la.web, la.cli, la.helper, la.desktop
   }
+  view runs of la.server.runs { title 'Ciclo de vida de una ejecución'  include * }
+  view runtimes of la.sandbox.runtimes { title 'Runtimes del computer'  include * }
+  view packs of la.server.packs { title 'Packs'  include * }
+  view ci of dev.ci { title 'CI de GitHub Actions'  include * }
+  view security {
+    title 'Seguridad y confianza'
+    include la.web, la.cli, la.server.auth, la.server.approvals, la.server.egress, la.server.setup, la.sandbox.runtimes, supa, brokers, la.pg
+  }
+  dynamic view ledger {
+    title 'Una ejecución en el ledger (multi-worker)'
+    la.server.api -> la.server.runs.admission 'begin_run: dedup y arranque'
+    la.server.runs.admission -> la.server.runs.coordinator 'abre la ejecución'
+    la.server.runs.coordinator -> la.server.runs.executor 'lanza el worker'
+    la.server.runs.executor -> la.harness.agent 'ejecuta el grafo'
+    la.server.runs.executor -> la.server.runs.sse 'emite eventos'
+    la.server.runs.sse -> la.redis 'buffer SSE'
+    la.server.runs.executor -> la.server.runs.finalization 'termina'
+    la.server.runs.finalization -> la.pg 'CAS: única transición terminal'
+    la.server.runs.recovery -> la.server.runs.finalization 'si el worker cae'
+  }
   dynamic view turn {
     title 'Un turno de chat, de punta a punta'
     user -> la.web 'escribe un mensaje'

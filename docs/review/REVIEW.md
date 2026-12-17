@@ -1,0 +1,167 @@
+# Revisión completa de LangAlpha (upstream 409b908, 2026-12-17)
+
+Cada punto indica su fuente: **[código]** = lo abrí y lo comprobé; **[doc]** = lo leí en un `AGENTS.md`/README del repo y no lo contrasté con el código. Al final, lo que no hice.
+
+Índice: 1 Capas · 2 Un turno de chat · 3 El agente · 4 PTC y MCP · 5 Sandboxes y computers · 6 Multi-worker · 7 Base de datos · 8 Packs · 9 Lo que el agente "ve" · 10 Clientes · 11 Seguridad · 12 Modelos LLM · 13 Datos de mercado · 14 Toolchain, CI y despliegue · 15 Cómo trabaja el creador · 16 Extender sin conflictos · 17 Puntos frágiles · 18 Qué no verifiqué
+
+---
+
+## 1. Capas
+
+| Capa | Dónde | Regla |
+|---|---|---|
+| Harness | `src/harness/` + `src/llms/`, `config/`, `utils/`, `observability/` | No importa servidor, tools, packs ni data clients. Lo recibe por `AgentPart` (`agent/parts.py:363`), el host (`agent/host.py`) o su llamador. |
+| Servidor | `src/server/` | `app/` rutas → `handlers/` → `services/` → `database/`; `models/` Pydantic; `dependencies/` gates. |
+| Packs | `src/packs/<n>/pack.py`, `web/src/packs/<n>/` | Hoy solo `finance`. Ejemplo en `examples/packs/example/`. |
+
+Se hace cumplir con `tests/unit/test_layer_boundaries.py` (cada import) y `tests/unit/test_harness_alone.py` (un turno con esos paquetes prohibidos). `src/ptc_agent` es un alias temporal y nada bajo `src/` puede importarlo. **[doc]**; los archivos de test existen **[código]**, no los ejecuté.
+
+## 2. Un turno de chat **[código]**
+
+1. `POST /{thread_id}/messages` → `send_thread_message`, `src/server/app/threads/messaging.py:291`. La dependencia `_admit_thread_turn` (`:268`) admite el turno; `_SERVER_ONLY_FIELDS` (`:310`) borra campos que solo el servidor puede poner (un usuario no puede falsificar un report-back, un wakeup o un `steer_job_id`).
+2. `_handle_send_message` → `astream_agent_workflow` (`messaging.py:718`; definida en `src/server/handlers/chat/agent_run.py:230`).
+3. Admisión de la ejecución: `begin_run`, `src/server/services/runs/admission.py:478`.
+4. Grafo del turno: `build_agent_graph_with_session`, `src/server/services/agent_build.py:160`. Lee lo que solo el servidor tiene (computers, workspace, vault).
+5. `AgentBuilder.build`, `src/harness/agent/agent.py:347`, acaba en `create_agent(...)` de `langchain.agents` (`agent.py:1685`) con `system_prompt`, `tools`, `checkpointer`, `store`.
+6. Ejecución: `RunCoordinator` (`runs/coordinator.py:179`), `LocalRunExecutor` (`runs/executor.py:133`), finalización por CAS (`runs/finalization.py:397`), `RecoveryScanner` (`runs/recovery.py:64`). Las transiciones terminales pasan por un único finalize.
+7. SSE: `runs/sse_producer.py`; buffer en Redis para reconectar; replay desde el checkpoint de LangGraph; sentinelas de subagentes en `runs/executor.py` y `handlers/chat/run_stream_reader.py`. El índice de eventos que obliga CI es `tests/unit/server/services/history/test_event_ledger.py` **[doc]**.
+
+## 3. El agente
+
+**Roles** (`harness/agent/roles.py`) **[código]**: `analyst` (dentro de un workspace) y `chief_of_staff` (carpeta Home; lee workspaces e hilos y delega con `delegate_to_analyst`, `src/tools/secretary/chief_of_staff.py`). El rol se elige por turno (`turn_route`, `services/turn_runtime.py`) **[doc]**.
+
+**Middleware** **[código]** (nombres de clase tal como se instancian en `agent.py`, líneas 833–1610): AssetGate, LeakDetection, CreditGate, RepeatCallGuard, ComputerUnreachableStop, ToolArgumentParsing, ComputerArgumentGuard, ProtectedPath, CodeValidation, ToolErrorHandling, ToolResultNormalization, FileOperation, Provenance; solo del agente principal: Steering, CommentGuidance, WakeupCancelNotice, SubagentSwitch, BackgroundSubagent, AskUser, PlanState/PlanOff, NotesDue/NotesOff, Multimodal, ImageCapture; comunes: FrozenPrompt, TimeUpToolStop, LargeResultEviction, WakeupQuietGuard, StreamHeartbeat, AnthropicPromptCaching, SystemPromptCache, ToolSurface, EmptyToolCallRetry, PatchToolCalls, FileMountNotice, SenderNaming, SystemPin, ReasoningCompatibility, MemberContext. Parte de ellas vienen de `deepagents`.
+
+**Herramientas base** (`agent/tools/`) **[código]**: `bash`, `code_execution` (ExecuteCode), `file_ops`, `grep`, `glob`, `plan`, `think`, `copy_file`, `computer_reach`, `waiting`.
+
+**Subagentes** **[doc]**: tres propios (`research`, `general-purpose`, `report-builder`) y dos de finance (`data-prep`, `equity-analyst`, en `src/packs/finance/subagents.py`); más los definidos por el usuario en `agent_config.yaml`. El agente principal los detiene con `Task(action="stop")` y los reanuda con `Task(action="resume")`.
+
+**Ejecución de comandos** **[código en el docstring, doc]**: cada llamada a Bash o ExecuteCode corre como un *job* desacoplado en el computer (`core/sandbox/jobs`). El agente principal espera 5 minutos y, si el job sigue, lo "entrega" al hilo (`command_handoff`); un subagente espera hasta que acabe. El job queda como fila `command_runs` y su fin llega al turno vivo o inicia uno nuevo (vigilancia de ~1 s, o pase de 15 s).
+
+## 4. PTC y MCP **[código]**
+
+- El cliente MCP del sandbox **no se genera**: se sube tal cual desde `core/sandbox/mcp_client_runtime.py`; `tool_generator.py` solo genera los módulos *wrapper* por servidor y su documentación, más un epílogo JSON con la configuración por workspace.
+- `ToolFunctionGenerator` (`src/harness/core/tool_generator.py:113`) convierte los esquemas de tools MCP en funciones Python con firma, docstring y ejemplo. `_WRAPPER_CODEGEN_MAJOR = "5"`; la versión incluye un hash del runtime y de una muestra de la emisión, para que un cambio llegue a los sandboxes ya creados.
+- `mcp_sanitize.py` sanea nombres y textos de tools y distingue servidores no confiables (`is_untrusted_server`). `mcp_registry.py` (1422 líneas) descubre y compone servidores; `mcp_diagnostics.py` diagnostica arranques fallidos.
+- Por defecto el modelo no llama MCP directo: escribe Python en `ExecuteCode` y los datos crudos se quedan en el sandbox. Una tool puede ir por la vía directa (una llamada JSON sin sandbox); el grupo `trading` solo admite la directa, y un servidor solo-stdio siempre va por wrapper **[doc]**.
+- Servidores built-in: `plugins/` (alternative_data, firecrawl, langalpha_deliverables, langalpha_market_data, langalpha_research, langalpha_service, yfinance) y `mcp_servers/` (utilidades comunes). `mcp.json` es cerrado; la descripción, instrucción y exposición viven en `plugin.json` bajo `extensions["ai.langalpha"]` **[doc]**.
+
+## 5. Sandboxes y computers
+
+**Jerarquía** Usuario → Computer → Workspace → Hilo → Turnos; un workspace es una carpeta del computer **[doc]**.
+
+**Proveedores** `core/sandbox/providers/` **[código]**: `daytona.py`, `e2b.py`, `docker.py`, `local.py`, `ssh.py` (+ helpers `_ssh_*`, `_docker_*`, `_daytona_*`, `_e2b_*`). Selección en `agent_config.yaml` → `sandbox.provider`; si no está, autodetección por clave (Daytona, luego E2B, luego Docker); `SANDBOX_PROVIDER` lo anula; `ssh` solo se ofrece como opción por usuario **[código en el yaml]**.
+
+**Runtimes dentro del computer** **[doc]**:
+- *jobs*: comandos en segundo plano con log en `.agents/threads/<thread8>/commands/<id>.log`; el vigilante atiende hasta 32 computers por worker.
+- *browser_runtime*: un Chrome por computer, compartido por todos los hilos; el agente lo maneja con `agent-browser` y la persona lo ve en la pestaña Browser. Política administrada que lo aleja de hosts de metadatos cloud y puertos de servicio del computer (una barrera, no un aislamiento).
+- *livefs_runtime*: demonio FUSE por computer que sirve archivos del servidor (memoria, perfil, automatizaciones, workflows; transcripciones en solo lectura) como ficheros normales, bajo `/mnt/livefs`, autenticado con un token opaco (~1 h). Si no hay FUSE (Docker sin `/dev/fuse`, máquina SSH) las tools de archivos acceden por proceso y el código se rechaza.
+- *toolset_runtime*: herramientas de la imagen que cambian sin reconstruirla, fijadas en `units.json` (binarios o wheels con digest); un pack puede añadir wheels (`AgentPart.sandbox_wheels`).
+- *supervisor_runtime* (`daemon.py`, `protocol.py`): existe como demonio del sandbox; por su nombre y archivos es el supervisor, pero no leí su código.
+
+**Computers SSH** **[doc]**: el agente corre como el usuario de login bajo `root_dir` (`~/langalpha`); una máquina que el servidor no puede alcanzar sale hacia el *tunnel gateway* (`src/server/ssh_gateway/`); el runtime Python vive en `~/.langalpha/runtime/<id>/` y su disposición es un contrato entre versiones (existe `ssh-downgrade.md`).
+
+## 6. Multi-worker **[doc]**
+
+Verdad en Postgres (ledger de runs + locks advisory); Redis solo coordinación y transporte; memoria del proceso solo contexto de ejecución. Prohibido: dict/set a nivel de módulo que consulte una ruta, tratar el estado local del executor como verdad, señales solo-Redis sin respaldo durable, lectura-modificación-escritura sin CAS o lock, escrituras de checkpoint fuera de `WriterGuard`. Liveness = lock advisory; estado = fila del ledger. El síntoma típico de un fallo: "funciona si productor y consumidor caen en el mismo worker, falla ~50 % con `--workers 2`". Verificación: `scripts/multiworker_gate/`. Cada proceso toma un lock de presencia (`services/runs/fence_presence.py`); un segundo pod, host o `--workers` exige el fence.
+
+## 7. Base de datos **[código]**
+
+- `psycopg3` async, sin ORM; dos pools (datos de app y checkpointer de LangGraph). `langgraph-checkpoint-postgres>=3.2.0,<4`.
+- 176 archivos en `migrations/versions/` (Alembic con SQL crudo) y una cadena propia por pack con su tabla de versión. `python -m src.packs.migrate upgrade` corre la base y luego los packs bajo un lock advisory; el servidor no arranca con revisiones pendientes. La imagen backend migra al arrancar salvo `SKIP_MIGRATIONS=1`.
+- Tablas (extraídas de los `CREATE TABLE`, lista parcial), agrupadas:
+  - **Conversación**: `conversation_threads`, `conversation_queries`, `conversation_responses`, `conversation_usages`, `conversation_feedback`, `thread_transcripts`, `thread_transcript_files`, `thread_search_turns`, `thread_handles`, `turn_slices`.
+  - **Ejecución**: `computer_runs`, `command_runs`, `subagent_runs`, `subagent_tasks`, `task_run_slices`, `hook_outbox`, `hook_executor_presence`, `idle_compactions`.
+  - **Computers y acceso**: `computers`, `computer_cli_tokens`, `computer_cli_calls`, `computer_data_tokens`, `livefs_tokens`, `livefs_links`, `ssh_tunnels`, `ssh_gateway_keys`, `ssh_gateway_state`, `sandbox_egress_grants`, `server_keys`, `abandoned_sandboxes`.
+  - **Producto**: `automations`, `automation_executions`, `drive_*`, `kb_entries`, `kb_publications`, `shared_workspaces*`, `share_links`, `artifact_*`, `bots`, `home_*`, `provenance_records`.
+  - **Integraciones**: `mcp_server_profiles`, `user_mcp_*`, `user_api_keys`, `user_firecrawl_accounts`, `org_catalog_*`, `deployment_settings`, `platform_secret_rollouts`.
+  - **Trading**: `trading_permissions`, `trading_permission_events`, `order_attempts`; de finance: `finance_market_layouts`.
+- Las columnas sensibles se cifran (`src/server/database/encrypted_columns.py`); las claves del setup en la app viven cifradas en `deployment_settings`.
+
+## 8. Packs
+
+- Un pack declara rutas, comprobaciones de arranque, ejecutores de outbox, servicios de fondo, tipos de wakeup, triggers de automatización, familias de conectores, archivos de perfil, anclas de comentarios, subagentes, skills, prompts, migraciones y su parte web **[doc]**. Clases: `Pack`, `ServerPart`, `HttpPart` (en `src/packs/`), `AgentPart` (`harness/agent/parts.py:363`) **[código]**.
+- `finance` (`src/packs/finance/pack.py`) aporta mercado, SEC, órdenes gobernadas, capas de mercado y los subagentes `data-prep` y `equity-analyst` **[código]**.
+- Selección: clave `packs` de `config.yaml` (ausente → finance; lista vacía → ninguno) y `VITE_PACKS` en la web **[doc]**.
+- Contrato: `src/packs/CONTRACT.txt`, `MIGRATIONS.md`, `UPGRADING.md`, `REVIEW.md`; un cambio incompatible sube `CONTRACT_VERSION` (`tests/unit/packs/test_contract_catalog.py`) **[doc]**. CI corre el servidor y la web sin packs y con solo el pack de ejemplo (`backend-unit-no-packs`, `pnpm build:no-packs`, `pnpm build:example`).
+- Para añadir uno: copiar `examples/packs/example/` (contiene `pack.py`, `agent.py`, `routes.py`, `tool.py`, `plugins/`, `prompts/`, `reading_list.py`…), seguir `src/packs/REVIEW.md` y correr la suite en ambos modos **[código]**.
+
+## 9. Lo que el agente "ve" **[doc]**
+
+- **Memoria** (niveles usuario y workspace) en el `BaseStore` de LangGraph; su índice entra en la línea base por hilo del *runtime context*, congelada al inicio del turno para la caché de prompt y reconstruida en la compactación.
+- **Scratchpad** (`middleware/compaction/notes.py`): carpeta por hilo `.agents/scratchpad/<thread8>/` con notas de checkpoint; pide un checkpoint cuando el margen bajo el umbral de resumen cae a 40 k tokens o 15 %, y tras 30 llamadas sin escribir notas.
+- **Wakeups** (`schedule_wakeup`, solo el agente principal): se programa un turno futuro por hora, cron, movimiento de precio o fin de una orden; un wake sin novedades termina con `quiet`. Registro de tipos en `src/tools/wakeups/kinds.py`; almacenamiento en `src/server/database/wakeups/`.
+- **Forks** (`POST /threads/{id}/fork`, `src/server/services/forks/`): un hilo nuevo con un checkpoint propio y el resto prestado de sus ancestros.
+- **Memos y Drive** (`src/server/services/drive/`), **transcripciones** (`src/harness/agent/transcript/`), contexto de miembro en workspaces compartidos (`middleware/member_context/`), **bots** (`src/server/services/bots/`) y **automatizaciones** (`services/automation_*`).
+
+## 10. Clientes
+
+- **Web** **[doc + código]**: React 19, Vite 8, Tailwind 4, TanStack Query. `api/client.ts` es un `fetch` fino que conserva la forma de axios; el SSE del chat usa `fetch()` + `ReadableStream` crudo (`streamFetch()` en `pages/ChatAgent/utils/api/transport.ts`), no el cliente. Auth dual por `VITE_HOST_MODE`: `platform` → Supabase, `oss` → usuario local `local-dev-user`. Páginas: ChatAgent, Dashboard, Drive, Knowledge, Automations, Bots, Orders, MarketView, Plugins, Settings, Setup, Onboarding, SharedChat, Detail, Legal, Login. `pnpm build` ejecuta `tsc -b`, `vite build` y `check-critical-path` (presupuesto de primera carga).
+- **Desktop** **[doc]**: Electron 43 como *wrapper* de URL remota (no lleva el bundle web); en macOS/Linux OSS puede llevar su propio stack (Python, backend, web, Postgres y Valkey). Eligieron Electron sobre Tauri por control del motor de render y coste del shell (~2000 líneas JS); el documento dice que la decisión es de esta etapa.
+- **CLI `la`/`langalpha`** **[código]**: Node ≥20, un solo archivo `dist/la.mjs` sin dependencias; comandos en `cli/src/commands/`: apps, auth, automations, catalog, computers, drive, knowledge, models, skills, threads, vault, workspaces. TLS híbrido post-cuántico (X25519MLKEM768) si el Node lo trae.
+- **Helper** **[doc]**: binario Rust que mantiene el túnel de una máquina sin servidor SSH hacia el gateway y responde a los logins SSH del backend; canal de control `langalpha-control`; se empaqueta como *login item* en la app de Mac (vista previa "Remote control").
+
+## 11. Seguridad y confianza
+
+**Modelo de confianza [doc]:** los workspaces de un computer comparten usuario del SO y se confían entre sí; computers distintos separan archivos y código pero **no del Chief of Staff**, que los alcanza todos; los servidores MCP y secretos son por usuario, así que un secreto llega a todos sus computers.
+
+**Controles que encontré [código]:**
+- **Aprobación en la app** (`src/server/dependencies/cli_approval/`): borrados, workspaces nuevos, quitar un computer, iniciar trabajo en otro computer, entregar un secreto o publicar en una base de conocimiento esperan la respuesta del usuario; el valor de un secreto nunca viaja en la petición ni por Redis.
+- **Auth** (`src/server/auth/`): `jwt_bearer.py` verifica JWT asimétricos (RS256/ES256) con JWKS de Supabase; además `pats.py` (tokens personales), `computer_token_core.py`, `oauth_resource.py`, `ws_auth.py`.
+- **Egress relay** (`src/server/services/egress/`): concesiones, autenticación del sandbox y paso de streaming; las tools directas de trading pasan por aquí.
+- **Cifrado de columnas**: `database/encrypted_columns.py`.
+- **Sandbox**: barrera de Chrome contra hosts de metadatos cloud; `mcp_sanitize.py` y `LeakDetectionMiddleware`.
+
+**Riesgo real a tener en cuenta [código]:** si `SUPABASE_URL` no está definido, **la autenticación se omite y todas las peticiones se atribuyen a una identidad local** (docstring de `jwt_bearer.py`). Es lo previsto para desarrollo; no expongas una instancia así a Internet. El proyecto lo separa con `HOST_MODE=oss|platform` y `settings.multi_user()` **[doc]**.
+
+## 12. Modelos LLM **[código]**
+
+`src/llms/manifest/models.json` lista **47 modelos** de **16 proveedores**: openai (4), anthropic (4), gemini (4), deepseek (1), z-ai (2), z-ai-cn (2), minimax (2), dashscope (3), dashscope-intl (3), moonshot (2), moonshot-coding (2), codex-oauth (4), xai (3), grok-oauth (3), claude-oauth (4), claude-code (4). Hay vías OAuth (Codex, Grok, Claude) y soporte de Claude Code gestionado (`harness/core/claude_code_managed.py`). Las llamadas del servidor pasan por `LLMService.complete`, nunca por `create_llm()` (lo fija `test_llm_constructor_boundary.py`) **[doc]**.
+
+## 13. Datos de mercado **[código en config.yaml]**
+
+- Para barras diarias/intradía de mercado: `langalpha-data` para EE. UU.; `tushare` para A-shares (barras diarias ajustadas, con instantáneas en tiempo real); el resto cae en la cadena de fallbacks. La cadena de proveedores por defecto es `langalpha-data` → `fmp` → `yfinance`.
+- `src/data_client/` implementa el protocolo con `fmp/`, `yfinance/`, `tickertick/`, `langalpha_data/`, EDGAR (13F, Form 144), caché TTL y SWR. `libs/market-protocol` define claves `SYMBOL.MIC`, calendarios y enrutado; `libs/edgar-engine` los filings; `libs/chartkit` los gráficos del sandbox.
+- Un poller de noticias mantiene calientes los feeds globales en Redis.
+
+## 14. Toolchain, CI y despliegue
+
+- **Python** ≥3.13 (`pyproject.toml`; comentario: 3.13 arregla un bug de `asyncio.Condition` en los pools de Redis). Gestor `uv`; `ruff`, `black`, `pytest` (+ xdist, asyncio, socket, rerunfailures). Fijados a propósito: `scrapling==0.4.7` (módulos privados), `mcp==2.0.0`, `langgraph>=1.2.19,<2` (los checkpoints en formato delta no los lee langgraph<1.2), `aiodocker<0.27`, `e2b<2.54`.
+- **JS**: pnpm, ESLint 10, Vitest 5, Playwright, TypeScript, Vite 8.
+- **Tests**: 1825 archivos `test_*.py` en `tests/` (por defecto solo `tests/unit/`; `-m integration` y `-m regression` necesitan APIs reales) y 1499 archivos de test web.
+- **Makefile** **[código]**: `up`/`down`/`clean` (stack Docker), `config` (asistente), `dev`/`dev-web`, `test`, `test-web`, `test-sandbox`, `test-market-protocol|chartkit|edgar-engine`, `test-all`, `lint`, `data-probe`, `setup-db`, `migrate`, `daytona-snapshots`.
+- **CI** (`.github/workflows/`, 13 en upstream) **[código en cabeceras]**: `test` (push/PR a `main`), `claude-code-review` (revisión con Claude en cada PR), `claude` (responde a `@claude`), `fork-integration` y `sandbox-integration` (se activan por rutas del harness), `sandbox-image` (reconstruye la imagen al tocar `Dockerfile.sandbox` o el toolset), `yahoo-live` (al tocar yfinance), `helper`, `cli-release` (tags `cli-v*`), `release` (manual, versión CalVer), `desktop-build|nightly|release` (nightly 07:17 UTC). Actions fijadas por SHA; Dependabot semanal con 7 días de enfriamiento.
+- **Despliegue**: `docker-compose.yml` (postgres 18, redis 7, backend, frontend node 22, cli node 24, `ssh-gateway` opcional), `deploy/Dockerfile.backend|web`, `Dockerfile.sandbox`, kit Kubernetes (`deploy/k8s/`, kustomize) con raíz de solo lectura y uid 10001; OpenSSL ≥3.5 comprobado en la construcción (`deploy/check_openssl`) **[doc]**.
+
+## 15. Cómo trabaja el creador (deducido; no hay lista oficial)
+
+- Revisión con IA en cada PR (`anthropics/claude-code-action`) y `AGENTS.md` en cada módulo, escritos para agentes; `CLAUDE.md` solo importa `AGENTS.md`. Principios propios: verificar con llamadas reales antes de fijar con tests; los docstrings de tools son prompt y están bloqueados por snapshot (`tests/unit/mcp_servers/agent_docstring_lock.json`).
+- Ritmo: ~500 `feat`, 376 `fix`, 177 `test` desde el 20-nov; Desktop v0.5.0 el 14-dic; nightly diario.
+- Roadmap público (README): agentes afinados para cripto y mercados de predicción; que tu propio agente (ChatGPT, Claude) entregue operaciones a LangAlpha. Hecho: harness, app desktop, brokers con órdenes gobernadas.
+- Lo que **no** se puede saber desde el repo: su editor, su máquina, sus agentes locales.
+
+## 16. Para añadir cosas propias sin pelearte con upstream
+
+1. **Pack nuevo** (`src/packs/<n>/` + `web/src/packs/<n>/`): el camino previsto; añade rutas, tools, subagentes, skills y migraciones sin tocar la base.
+2. **Plugin MCP** (`plugins/<n>/` con `plugin.json` + `mcp.json`).
+3. **Skills y `la`**: el repo prefiere un comando `la` a una tool nueva (no cuesta contexto).
+4. **Proveedores** (búsqueda, datos, sandbox): las issues abiertas piden Floo, boxd, You.com, Adanos, etc.; hay manifiestos y catálogos para ello.
+5. Mantén tus cambios en archivos nuevos: así la fusión automática de tu fork casi nunca da conflicto.
+
+## 17. Puntos frágiles o con regla estricta
+
+- **Lifecycle de turnos, streaming, propiedad de subagentes**: reglas multi-worker estrictas; verificar con `scripts/multiworker_gate/` y con 2 workers.
+- **Contrato de runtimes SSH** entre versiones y su downgrade.
+- **Docstrings de tools MCP y de market_data directas**: bloqueados por snapshot.
+- **Fronteras de capas**: cualquier import cruzado rompe CI.
+- **Dependencias con pin deliberado** (apartado 14). Subir `langgraph` y bajar luego deja hilos sin poder resumir.
+- **Imagen backend**: raíz de solo lectura; todo lo que escriba fuera de `/tmp` y `$HOME` falla en Kubernetes.
+- **Auth omitida sin `SUPABASE_URL`** (apartado 11).
+
+## 18. Qué no verifiqué
+
+- No ejecuté tests, `multiworker_gate` ni la app.
+- No leí `mcp_registry.py` ni los middleware por dentro, ni el código de la auth y el vault más allá de cabeceras; no busqué vulnerabilidades. Esto es un mapa, no una auditoría.
+- Lo marcado **[doc]** viene de los `AGENTS.md`, que el propio repo advierte que pueden envejecer.
+- La lista de tablas es parcial, de una búsqueda de texto (no de una base viva). Los recuentos de workflows y tests son de archivos, no de casos.
+- Las tecnologías del creador son una deducción del repo.
