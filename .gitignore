@@ -163,3 +163,6 @@ data_routing.yaml
 # The widget render page the backend checks ShowWidget widgets with, built by
 # `pnpm build:widget-render` in web/ (and by the backend images' node stage)
 /src/server/services/widget_render_page/
+
+docs/architecture/node_modules/
+docs/architecture/dist/

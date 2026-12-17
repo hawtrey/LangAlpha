@@ -1,0 +1,1 @@
+{"name":"langalpha-architecture","private":true,"scripts":{"validate":"likec4 validate","build":"likec4 build -o dist","dev":"likec4 start"},"devDependencies":{"likec4":"^1.62.0"}}

@@ -1,0 +1,10 @@
+specification {
+  element actor { style { shape person; color slate } }
+  element system { style { color indigo } }
+  element service { style { color blue } }
+  element client { style { shape browser; color green } }
+  element store { style { shape cylinder; color amber } }
+  element external { style { color gray; opacity 60% } }
+  element tool { style { color sky } }
+  element lib { style { shape component; color muted } }
+}

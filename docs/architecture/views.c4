@@ -1,0 +1,31 @@
+views {
+  view index {
+    title 'LangAlpha · panorama'
+    include user, creator, la, llmv, mkt, search, supa, brokers, dev
+  }
+  view containers of la {
+    title 'LangAlpha · contenedores'
+    include *
+  }
+  view server of la.server { title 'Servidor'  include * }
+  view harness of la.harness { title 'Harness (agente)'  include * }
+  view tools of la.tools { title 'Tools, plugins y libs'  include * }
+  view sandbox of la.sandbox { title 'Sandbox / Computer'  include * }
+  view dev of dev {
+    title 'Cómo se desarrolla (deducido del repo)'
+    include *, la.server, la.harness, la.web, la.cli, la.helper, la.desktop
+  }
+  dynamic view turn {
+    title 'Un turno de chat, de punta a punta'
+    user -> la.web 'escribe un mensaje'
+    la.web -> la.server.api 'POST /threads/{id}/messages'
+    la.server.api -> la.harness.agent 'construye el grafo (rol, tools, memoria)'
+    la.harness.agent -> la.harness.llms 'pide al modelo'
+    la.harness.llms -> llmv 'HTTPS'
+    la.harness.agent -> la.harness.ptc 'ExecuteCode con Python'
+    la.harness.ptc -> la.sandbox.runtimes 'corre en el sandbox'
+    la.harness.agent -> la.pg 'checkpoint'
+    la.server.api -> la.redis 'buffer SSE'
+    la.server.api -> la.web 'stream de eventos'
+  }
+}

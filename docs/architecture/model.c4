@@ -1,0 +1,152 @@
+model {
+  user = actor 'Usuario' { description 'Analista humano: chatea con el agente, gestiona workspaces y computers.' }
+  creator = actor 'Creador (ginlix-ai)' { description 'Equipo que desarrolla LangAlpha: PRs, releases y revisión asistida por IA.' }
+
+  la = system 'LangAlpha' {
+    description 'Agente de investigación con un ordenador completo (sandbox) por turno.'
+
+    web = client 'Web app' { technology 'React 19 · Vite 8 · Tailwind 4 · TanStack Query'
+      description 'UI principal. Monaco, lightweight-charts, Recharts, Mermaid, i18next. Packs propios en web/src/packs.' }
+    desktop = client 'Desktop' { technology 'Electron 43'
+      description 'Shell de escritorio. No lleva el bundle web: un deploy web no exige release desktop.' }
+    cli = client 'CLI la' { technology 'TypeScript · esbuild · Node 24'
+      description 'Ajustes de plataforma para persona y agente: skills, automations, workspaces, vault.' }
+    helper = client 'Helper' { technology 'Rust · tokio · russh'
+      description 'Convierte una máquina sin servidor SSH en un computer SSH por túnel.' }
+
+    server = service 'Servidor' {
+      technology 'Python 3.13 · FastAPI · uvicorn'
+      description 'Producto alrededor del agente: rutas, servicios, SQL crudo, SSE, auth.'
+      api = service 'API + SSE' { technology 'FastAPI'
+        description 'POST /threads/{id}/messages: resuelve LLM, construye el grafo y emite SSE con buffer en Redis para reconectar.' }
+      auth = service 'Auth' { technology 'PyJWT · Supabase' }
+      packs = service 'Packs' { technology 'src/packs · finance'
+        description 'Áreas de producto enchufables: rutas, tools, subagentes, skills, migraciones propias y su lado web.' }
+      sshgw = service 'SSH gateway' { technology 'asyncssh' description 'Pasarela de túneles para computers SSH.' }
+      preview = service 'Preview proxy' { technology 'websockets · tld' description 'Previsualiza apps que corren en el sandbox.' }
+    }
+
+    harness = service 'Harness (agente)' {
+      technology 'Python · LangChain 1.x · LangGraph 1.2'
+      description 'El agente. No importa nada del servidor ni de packs: lo recibe todo por partes y host.'
+      agent = service 'Agente' { technology 'create_agent + middleware'
+        description 'Roles por turno: Analyst (en un workspace) y Chief of Staff (sin workspace, ve todos).' }
+      mw = service 'Middleware' { description 'Compactación, runtime_context, memoria, contexto de miembro.' }
+      sub = service 'Subagentes' { technology 'deepagents' }
+      ptc = service 'PTC' { technology 'ExecuteCode · ToolFunctionGenerator'
+        description 'Programmatic Tool Calling: el modelo escribe Python que importa wrappers de MCP; los datos crudos se quedan en el sandbox.' }
+      mcpreg = service 'MCP registry' { technology 'mcp 2.0' description 'Descubre y compone servidores MCP; diagnostica fallos de arranque.' }
+      llms = service 'LLM wrappers' { technology 'src/llms' description 'Manifest de modelos, tokens, precios. El servidor llama por LLMService.complete.' }
+    }
+
+    tools = service 'Tools y plugins' {
+      description 'Capacidades que usa el agente.'
+      lctools = service 'Tools LangChain' { technology 'src/tools' description 'Web, mercado, SEC. Sus docstrings son prompt.' }
+      mcp = service 'Servidores MCP' { technology 'plugins/ · mcp_servers/'
+        description 'yfinance, market_data, alternative_data, firecrawl, research, service, deliverables.' }
+      data = service 'data_client' { technology 'Python' description 'Protocolo de datos financieros con cadena de fallbacks y caché TTL.' }
+      mproto = lib 'market-protocol' { technology 'CMDP' description 'Claves SYMBOL.MIC, venues, calendarios y routing de proveedores.' }
+      chartkit = lib 'chartkit' { description 'Capas de gráficos que el código del agente importa en el sandbox.' }
+      edgar = lib 'edgar-engine' { technology 'edgartools' description '13F, N-PORT, calendario de filings SEC.' }
+    }
+
+    sandbox = service 'Sandbox / Computer' {
+      description 'Un ordenador completo por usuario; cada workspace es una carpeta en él.'
+      runtimes = service 'Runtimes' { technology 'jobs · browser · livefs · toolset · supervisor'
+        description 'Comandos en background, navegador (Playwright), montaje de memoria/transcripciones.' }
+      daytona = external 'Daytona' { description 'Proveedor cloud.' }
+      e2b = external 'E2B' { description 'Proveedor cloud.' }
+      docker = external 'Docker local' { technology 'aiodocker' }
+      ssh = external 'Máquina SSH' { description 'El ordenador del propio usuario.' }
+    }
+
+    pg = store 'PostgreSQL 18' { technology 'psycopg3 · SQL crudo'
+      description 'Fuente de verdad: ledger de runs, locks advisory. Dos pools (app y checkpointer). Migraciones por pack.' }
+    redis = store 'Redis 7' { description 'Coordinación y transporte (buffer SSE). Nunca estado del que dependa una petición.' }
+    obs = service 'Observabilidad' { technology 'Sentry · OpenTelemetry · LangSmith' }
+  }
+
+  llmv = external 'Proveedores LLM' { description 'Anthropic, OpenAI, Google, DeepSeek, OpenRouter, Qwen, Z.ai (BYOK).' }
+  mkt = external 'Datos de mercado' { description 'yfinance, FMP, EDGAR, tickertick, LangAlpha Data.' }
+  search = external 'Búsqueda y scraping' { description 'Tavily, Firecrawl, scrapling.' }
+  supa = external 'Supabase' { description 'Auth del frontend.' }
+  brokers = external 'Brokers' { description 'Conexiones con órdenes gobernadas (grupo trading, solo vía tool directa).' }
+
+  dev = system 'Desarrollo del creador' {
+    description 'Deducido del repo: no es una lista oficial de sus herramientas.'
+    gh = tool 'GitHub + Dependabot' { description 'PRs, issues, releases. Dependabot semanal con 7 días de cooldown; actions fijadas por SHA.' }
+    ci = tool 'GitHub Actions' { description '13 workflows upstream: tests, integración, helper, sandbox image, releases CLI/desktop/web, nightly, yahoo-live.' }
+    claudeci = tool 'Claude Code Action' { technology 'anthropics/claude-code-action'
+      description 'Revisión automática de PRs (claude-code-review) y respuesta a @claude en issues.' }
+    aidocs = tool 'AGENTS.md / CLAUDE.md' { description 'Cada módulo lleva su AGENTS.md: el repo está escrito para ser leído por agentes.' }
+    pytools = tool 'Python tooling' { technology 'uv · ruff · black · pytest (+xdist, asyncio, socket)' }
+    jstools = tool 'JS tooling' { technology 'pnpm · ESLint 10 · Vitest 5 · Playwright · tsc' }
+    containers = tool 'Contenedores' { technology 'Docker Compose · buildx · Kubernetes · SLSA attestations' }
+    desktopbuild = tool 'Empaquetado desktop' { technology 'electron-builder · electron-updater · notarización macOS' }
+    rust = tool 'Rust toolchain' { technology 'cargo · rust-toolchain.toml' }
+  }
+
+  user -> la.web 'usa'
+  user -> la.desktop 'usa'
+  user -> la.cli 'usa'
+  la.web -> la.server.api 'HTTP + SSE'
+  la.desktop -> la.server.api 'HTTP + SSE'
+  la.cli -> la.server.api 'REST'
+  la.helper -> la.server.sshgw 'túnel'
+  la.web -> supa 'login'
+
+  la.server.api -> la.server.auth 'valida'
+  la.server.auth -> supa 'JWT'
+  la.server.api -> la.server.packs 'rutas'
+  la.server.api -> la.server.preview 'proxy'
+  la.server.api -> la.harness.agent 'build por turno'
+  la.server.api -> la.pg 'psycopg3'
+  la.server.api -> la.redis 'buffer SSE'
+  la.server.packs -> la.tools.lctools 'tools'
+  la.server.packs -> la.pg 'migraciones'
+  la.server.sshgw -> la.sandbox.ssh 'gateway'
+  la.server.api -> la.obs 'trazas'
+
+  la.harness.agent -> la.harness.mw
+  la.harness.agent -> la.harness.sub 'delega'
+  la.harness.agent -> la.harness.ptc 'ExecuteCode'
+  la.harness.agent -> la.harness.llms
+  la.harness.agent -> la.pg 'checkpoints (LangGraph)'
+  la.harness.agent -> la.tools.lctools 'llamada directa'
+  la.harness.ptc -> la.harness.mcpreg 'genera wrappers'
+  la.harness.mcpreg -> la.tools.mcp
+  la.harness.ptc -> la.sandbox.runtimes 'ejecuta Python'
+  la.harness.llms -> llmv 'HTTPS'
+
+  la.tools.lctools -> la.tools.data
+  la.tools.mcp -> la.tools.data
+  la.tools.mcp -> la.tools.edgar
+  la.tools.data -> la.tools.mproto 'claves CMDP'
+  la.tools.data -> mkt
+  la.tools.lctools -> search
+  la.tools.mcp -> search
+  la.sandbox.runtimes -> la.tools.chartkit 'import'
+  la.tools.mcp -> brokers 'órdenes'
+
+  la.sandbox.runtimes -> la.sandbox.daytona
+  la.sandbox.runtimes -> la.sandbox.e2b
+  la.sandbox.runtimes -> la.sandbox.docker
+  la.sandbox.runtimes -> la.sandbox.ssh
+
+  creator -> dev.gh 'PRs / releases'
+  dev.gh -> dev.ci 'dispara'
+  dev.ci -> dev.claudeci 'review de PR'
+  dev.ci -> dev.pytools 'lint + tests'
+  dev.ci -> dev.jstools 'lint + tests'
+  dev.ci -> dev.rust 'helper'
+  dev.ci -> dev.containers 'imágenes'
+  dev.ci -> dev.desktopbuild 'releases'
+  dev.claudeci -> dev.aidocs 'lee'
+  dev.pytools -> la.server 'prueba'
+  dev.pytools -> la.harness 'prueba'
+  dev.jstools -> la.web 'prueba'
+  dev.jstools -> la.cli 'prueba'
+  dev.rust -> la.helper 'compila'
+  dev.desktopbuild -> la.desktop 'empaqueta'
+  dev.containers -> la.server 'imagen backend'
+}
