@@ -1,0 +1,26 @@
+name: Sync upstream
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: custom
+          fetch-depth: 0
+      - name: Merge upstream/main into custom
+        run: |
+          git config user.name "upstream-sync"
+          git config user.email "upstream-sync@users.noreply.github.com"
+          git remote add upstream https://github.com/ginlix-ai/LangAlpha.git
+          git fetch upstream main
+          git merge --no-edit upstream/main
+          # GITHUB_TOKEN cannot push workflow-file changes: keep ours
+          git checkout HEAD^1 -- .github/workflows 2>/dev/null && git commit --amend --no-edit || true
+          python3 docs/stack-map/build.py && git add -A docs/stack-map && (git commit -q -m "docs: regenerate stack map" || true)
+          git push origin custom

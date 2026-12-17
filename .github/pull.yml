@@ -1,9 +1,0 @@
-version: "1"
-rules:
-  - base: custom
-    upstream: ginlix-ai:main
-    mergeMethod: merge
-    mergeUnstable: false
-label: ":arrow_heading_down: upstream"
-conflictReviewers:
-  - hawtrey
