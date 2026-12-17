@@ -99,7 +99,10 @@ model {
   search = external 'Búsqueda y extracción' { description 'Tavily, Serper, Bocha, Exa, Parallel, DeepSeek y Firecrawl.' }
   supa = external 'Supabase' { description 'Auth del frontend.' }
   hosted = external 'Plataforma alojada LangAlpha' { description 'Cuenta, capacidad gestionada, datos de mercado, canales de chat y planes por créditos. La región AWS la cita la web pero no la pude confirmar.' }
-  docs = external 'docs.langalpha.ai' { description 'Documentación: conceptos, comparativas, ejemplos, CLI y API HTTP.' }
+  docs = external 'docs.langalpha.ai' { technology 'Astro 7 · Starlight · Pagefind' description 'Documentación: conceptos, comparativas, ejemplos, CLI y API HTTP. Estática, tras Cloudflare.' }
+  cloudflare = external 'Cloudflare' { description 'CDN y Workers delante de langalpha.ai, docs y platform (deducido de las cabeceras públicas).' }
+  hosted -> cloudflare 'detrás de'
+  docs -> cloudflare 'detrás de'
   ollama = external 'Ollama / LM Studio / vLLM' { description 'Modelos locales: proveedor local con modelos dinámicos, solo en modo OSS (providers.json).' }
   brokers = external 'Brokers' { description 'Conexiones con órdenes gobernadas (grupo trading, solo vía tool directa).' }
 

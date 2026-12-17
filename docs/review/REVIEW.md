@@ -203,3 +203,19 @@ Informe: [CODEX-STACK.md](CODEX-STACK.md) (1.653 líneas, 22 tareas) y datos est
 Contrastado por mí con el repo: 5.876 commits en `upstream/main`, 14 workflows (13 de upstream + `sync-upstream.yml`), uid 10001 en backend y 65532 en web (`deploy/k8s/base/*.yaml`), el traslado `af82486cd` (1.506 archivos) y el comportamiento de `_configured_bucket` (`src/utils/storage/__init__.py:55-71`: sin bucket el almacenamiento se desactiva con un aviso).
 Aplicado: sus 7 correcciones al C4 y el arreglo de `sync-upstream.yml` (su hallazgo 3 era real: con HEAD ya merge y upstream sin novedades, el `--amend` reescribía el commit y el push fallaba; ahora solo actúa si el merge acaba de ocurrir).
 Sin contrastar: el resto de sus 10 hallazgos (R2 vs `STORAGE_*`, imagen web que solo exporta, Scrapling fijado distinto en backend y sandbox, CLI en RC en la doc, 20 computers SSH por usuario por defecto).
+
+## 23. Cómo está montada la web comercial (pasivo, 2026-12-17)
+
+Fuente: una petición GET normal a `https://langalpha.ai/`, `https://docs.langalpha.ai/` y `https://platform.langalpha.ai/login`, leyendo solo cabeceras y HTML públicos. Sin pruebas activas. Codex no pudo hacerlo por HTTP 403; con un `curl` normal respondieron 200.
+
+| Qué | Dato | Certeza |
+|---|---|---|
+| CDN y hosting | **Cloudflare** en las tres (`Server: cloudflare`, `CF-RAY`, `CF-Cache-Status: HIT`, `Speculation-Rules: /cdn-cgi/speculation`). La home además lleva `x-worker-version`, lo que apunta a un **Cloudflare Worker** | [web] cabeceras; "Worker" es [deducido] |
+| Web principal (`langalpha.ai`) | **SPA con React + Vite**: `modulepreload` y `/assets/app-*.js`, chunks `react`, `react-dom`, `i18n`, `client`, `uiMotion`; marcadores `__VITE`. Cabeceras por contexto (`Vary: Cookie, Accept-Language`). Datos estructurados `ld+json` | [web] HTML |
+| Docs (`docs.langalpha.ai`) | **Astro v7.4.4 + Starlight v0.42.8** (`<meta name="generator">`), búsqueda con **Pagefind**. Estático (`Content-Type: text/html`) | [web] HTML |
+| Fuentes | **Geist** (home y docs) y **Sora** (docs), servidas desde su propio dominio, no desde Google Fonts | [web] CSS |
+| Analítica y scripts de terceros | **Ninguno detectado** en el HTML inicial (sin Google Analytics/GTM, PostHog, Plausible, Hotjar, Sentry ni Cloudflare Web Analytics). Puede cargarse después de ejecutar JS | [web]; ausencia solo en la carga estática |
+| Login | `platform.langalpha.ai/login` responde 200 tras Cloudflare; el CSP `frame-ancestors 'self' https://app.langalpha.ai` revela un host `app.langalpha.ai` que puede incrustar la página | [web] cabecera |
+| Región AWS | **No determinable**: Cloudflare oculta el origen. La cifra "AWS US East" que cité en §19 viene del texto de la propia web, no de una señal técnica | — |
+
+Coherencia con el repo: la home usa React + Vite, igual que `web/` (React 19, Vite 8), aunque no puedo afirmar que sea el mismo código. No se leyó nada autenticado.
