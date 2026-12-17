@@ -1,0 +1,368 @@
+model {
+  extend la.tools.mcp {
+    mcp_x_api = service 'x_api' { technology 'alternative_data · stdio'
+      description '5 tools · vía PTC · credenciales: bearer_token / X_BEARER_TOKEN' }
+    mcp_scrape = service 'scrape' { technology 'alternative_data · stdio'
+      description '2 tools · vía PTC · credenciales: sin credenciales' }
+    mcp_firecrawl = service 'firecrawl' { technology 'firecrawl · streamable-http'
+      description '7 tools · vía PTC por defecto, directa o ambas si la política lo permite · credenciales: FIRECRAWL_API_KEY, firecrawl_account' }
+    mcp_price_data = service 'price_data' { technology 'langalpha_market_data · stdio'
+      description '3 tools · vía PTC · credenciales: FMP_API_KEY, LANGALPHA_DATA_URL, LANGALPHA_DATA_BARS_DAILY_MARKETS, LANGALPHA_DATA_BARS_INTRADAY_MARKETS' }
+    mcp_fundamentals = service 'fundamentals' { technology 'langalpha_market_data · stdio'
+      description '17 tools · vía PTC · credenciales: FMP_API_KEY, LANGALPHA_DATA_URL, EDGAR_IDENTITY' }
+    mcp_macro = service 'macro' { technology 'langalpha_market_data · stdio'
+      description '5 tools · vía PTC · credenciales: FMP_API_KEY' }
+    mcp_options = service 'options' { technology 'langalpha_market_data · stdio'
+      description '3 tools · vía PTC · credenciales: LANGALPHA_DATA_URL' }
+    mcp_yf_price = service 'yf_price' { technology 'yfinance · stdio'
+      description '4 tools · vía PTC · credenciales: sin credenciales' }
+    mcp_yf_market = service 'yf_market' { technology 'yfinance · stdio'
+      description '7 tools · vía PTC · credenciales: sin credenciales' }
+    mcp_yf_fundamentals = service 'yf_fundamentals' { technology 'yfinance · stdio'
+      description '9 tools · vía PTC · credenciales: sin credenciales' }
+    mcp_yf_analysis = service 'yf_analysis' { technology 'yfinance · stdio'
+      description '14 tools · vía PTC · credenciales: sin credenciales' }
+  }
+  extend llmv {
+    llm_api = external 'Clave de API' {
+      llm_openai = external 'OpenAI' { technology 'openai' description 'https://api.openai.com/v1' }
+      llm_anthropic = external 'Anthropic' { technology 'anthropic' description 'src/llms/manifest/providers.json:850' }
+      llm_gemini = external 'Gemini' { technology 'gemini' description 'src/llms/manifest/providers.json:887' }
+      llm_xai = external 'SpaceXSI (Grok)' { technology 'openai' description 'https://api.x.ai/v1' }
+      llm_dashscope = external 'DashScope (Qwen)' { technology '?' description 'src/llms/manifest/providers.json:914' }
+      llm_dashscope_intl = external 'DashScope (Intl)' { technology 'dashscope' description 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1' }
+      llm_moonshot = external 'Moonshot (Kimi)' { technology 'anthropic' description 'https://api.moonshot.ai/anthropic' }
+      llm_z_ai = external 'Zhipu AI' { technology 'glm' description 'https://api.z.ai/api/paas/v4/' }
+      llm_z_ai_cn = external 'z-ai-cn' { technology '?' description 'https://open.bigmodel.cn/api/paas/v4/' }
+      llm_minimax = external 'MiniMax' { technology 'anthropic' description 'https://api.minimax.io/anthropic' }
+      llm_openrouter = external 'OpenRouter' { technology 'openrouter' description 'https://openrouter.ai/api/v1' }
+      llm_deepseek = external 'DeepSeek' { technology 'anthropic' description 'https://api.deepseek.com/anthropic' }
+      llm_groq = external 'Groq' { technology 'openai' description 'https://api.groq.com/openai/v1' }
+      llm_cerebras = external 'Cerebras' { technology 'openai' description 'https://api.cerebras.ai/v1' }
+    }
+    llm_oauth = external 'Suscripción / OAuth' {
+      llm_codex_oauth = external 'ChatGPT Codex' { technology 'codex' description 'https://chatgpt.com/backend-api/codex' }
+      llm_claude_oauth = external 'Claude' { technology '?' description 'https://api.anthropic.com' }
+      llm_claude_code = external 'Claude Code' { technology 'claude-code' description 'https://api.anthropic.com' }
+      llm_grok_oauth = external 'Grok' { technology '?' description 'src/llms/manifest/providers.json:907' }
+    }
+    llm_coding = external 'Planes de código' {
+      llm_moonshot_coding = external 'Kimi Code' { technology 'openai' description 'https://api.kimi.ai/coding/v1' }
+      llm_moonshot_cn_coding = external 'Kimi Code' { technology 'openai' description 'https://api.kimi.com/coding/v1' }
+      llm_z_ai_coding = external 'GLM Coding Plan' { technology 'anthropic' description 'https://api.z.ai/api/anthropic' }
+      llm_z_ai_cn_coding = external 'GLM Coding Plan' { technology 'anthropic' description 'https://open.bigmodel.cn/api/anthropic' }
+      llm_minimax_coding = external 'MiniMax Coding Plan' { technology '?' description 'https://api.minimax.io/anthropic' }
+      llm_minimax_cn_coding = external 'MiniMax Coding Plan' { technology '?' description 'https://api.minimax.cn/anthropic' }
+      llm_opencode_go = external 'OpenCode Go' { technology 'anthropic' description 'https://opencode.ai/inference/go/anthropic' }
+      llm_opencode_go_chat = external 'opencode-go-chat' { technology 'glm' description 'https://opencode.ai/inference/go/openai/v1' }
+      llm_opencode_go_responses = external 'opencode-go-responses' { technology 'openai' description 'https://opencode.ai/inference/go/openai/v1' }
+      llm_opencode_go_google = external 'opencode-go-google' { technology 'gemini' description 'https://opencode.ai/inference/go/google' }
+    }
+    llm_local = external 'Modelos locales' {
+      llm_lm_studio = external 'LM Studio' { technology 'openai' description 'http://{HOST_IP}:1234/v1' }
+      llm_vllm = external 'vLLM' { technology 'openai' description 'http://{HOST_IP}:8000/v1' }
+      llm_ollama = external 'Ollama' { technology 'openai' description 'http://{HOST_IP}:11434/v1' }
+    }
+  }
+  extend brokers {
+    broker_moomoo = external 'moomoo' { description 'src/server/services/brokerages.py:111' }
+    broker_robinhood = external 'robinhood' { description 'src/server/services/brokerages.py:71' }
+    broker_ibkr = external 'ibkr' { description 'src/server/services/brokerages.py:84' }
+    broker_webull = external 'webull' { description 'src/server/services/brokerages.py:97' }
+  }
+  extend mkt {
+    mkt_langalpha_data = external 'LangAlpha-Data' { description 'config.yaml:329' }
+    mkt_tushare = external 'Tushare' { description 'config.yaml:331' }
+    mkt_yfinance = external 'YFinance' { description 'config.yaml:338' }
+    mkt_fmp = external 'FMP' { description 'config.yaml:341' }
+    mkt_tickertick = external 'Tickertick' { description 'config.yaml:364' }
+    mkt_sec_edgar = external 'SEC EDGAR' { description '.env.example:61' }
+    mkt_alpha_vantage = external 'Alpha Vantage' { description '.env.example:117' }
+  }
+  extend search {
+    srch_tavily = external 'Tavily' { description 'src/tools/web/search.py:30' }
+    srch_serper = external 'Serper' { description 'src/tools/web/search.py:30' }
+    srch_bocha = external 'Bocha' { description 'src/tools/web/search.py:30' }
+    srch_exa = external 'Exa' { description 'src/tools/web/search.py:30' }
+    srch_parallel = external 'Parallel' { description 'src/tools/web/search.py:30' }
+    srch_deepseek = external 'DeepSeek' { description 'src/tools/web/search.py:30' }
+    srch_firecrawl = external 'Firecrawl' { description 'plugins/firecrawl/mcp.json:6' }
+  }
+  extend channelGateway {
+    chan_discord = external 'Discord' { description 'src/server/agent_files/channels.py:75' }
+    chan_feishu = external 'Feishu' { description 'src/server/agent_files/channels.py:75' }
+    chan_imessage = external 'iMessage' { description 'src/server/agent_files/channels.py:75' }
+    chan_telegram = external 'Telegram' { description 'src/server/agent_files/channels.py:75' }
+    chan_slack = external 'Slack' { description 'src/server/agent_files/channels.py:76' }
+  }
+  x_social = external 'X (red social)' { description 'API de X vía X_BEARER_TOKEN (plugins/alternative_data).' }
+  apns = external 'APNs' { description 'Notificaciones push (src/config/env.py).' }
+  la.tools.mcp.mcp_x_api -> x_social 'bearer token'
+  la.tools.mcp.mcp_firecrawl -> search.srch_firecrawl 'HTTP'
+  la.server.api -> apns 'push'
+  extend objectStore {
+    st_s3 = external 'AWS S3'
+    st_r2 = external 'Cloudflare R2' { description 'Compatible con S3. OJO: .env.example habla de R2_*, pero el código lee STORAGE_*/S3_*.' }
+    st_minio = external 'MinIO' { description 'Estilo path.' }
+    st_oss = external 'Alibaba OSS' { description 'Cliente independiente (OSS_*).' }
+  }
+  extend la.obs {
+    ob_sentry = external 'Sentry'
+    ob_otel = external 'OpenTelemetry (OTLP)'
+    ob_langsmith = external 'LangSmith'
+  }
+  deps = system 'Dependencias clave' {
+    description 'Las librerías más importantes por componente, con la versión bloqueada en uv.lock/pnpm-lock/Cargo.lock cuando existe (de stack-inventory.json).'
+    dep_pypi_langchain = lib 'langchain' { technology '1.5.2' description 'agentes, mensajes y middleware' }
+    dep_pypi_langgraph = lib 'langgraph' { technology '1.2.23' description 'estado y ejecución del grafo' }
+    dep_pypi_langgraph_checkpoint_postgres = lib 'langgraph-checkpoint-postgres' { technology '3.2.1' description 'checkpoints en Postgres' }
+    dep_pypi_langchain_anthropic = lib 'langchain-anthropic' { technology '1.7.11' description 'adaptador de modelos' }
+    dep_pypi_langchain_openai = lib 'langchain-openai' { technology '1.8.3' description 'adaptador de modelos' }
+    dep_pypi_langchain_google_genai = lib 'langchain_google_genai' { technology '4.5.2' description 'adaptador de modelos' }
+    dep_pypi_deepagents = lib 'deepagents' { technology '0.7.40' description 'agentes, mensajes y middleware' }
+    dep_pypi_mcp = lib 'mcp' { technology '2.0.0' description 'cliente y servidores MCP (fijada a propósito)' }
+    dep_pypi_fastapi = lib 'fastapi' { technology '0.136.3' description 'API HTTP' }
+    dep_pypi_uvicorn = lib 'uvicorn' { technology '0.47.0' description 'servidor ASGI' }
+    dep_pypi_psycopg = lib 'psycopg' { technology '3.3.4' description 'acceso PostgreSQL y pools' }
+    dep_pypi_alembic = lib 'alembic' { technology '1.18.4' description 'migraciones SQL' }
+    dep_pypi_redis = lib 'redis' { technology '7.4.0' description 'caché y streams Redis' }
+    dep_pypi_pyjwt = lib 'PyJWT' { technology '2.13.0' description 'tokens JWT' }
+    dep_pypi_sentry_sdk = lib 'sentry-sdk' { technology '2.74.0' description 'telemetría de errores' }
+    dep_pypi_structlog = lib 'structlog' { technology '25.5.0' description 'registro estructurado y trazas' }
+    dep_pypi_httpx = lib 'httpx' { technology '0.28.1' description 'cliente HTTP' }
+    dep_pypi_websockets = lib 'websockets' { technology '15.0.1' description 'canales WebSocket' }
+    dep_pypi_croniter = lib 'croniter' { technology '6.2.2' description 'recurrencias cron' }
+    dep_pypi_daytona = lib 'daytona' { technology '0.210.0' description 'conexión con el proveedor de computer' }
+    dep_pypi_e2b = lib 'e2b' { technology '2.53.1' description 'conexión con el proveedor de computer' }
+    dep_pypi_aiodocker = lib 'aiodocker' { technology '0.26.0' description 'conexión con el proveedor de computer' }
+    dep_pypi_asyncssh = lib 'asyncssh' { technology '2.24.1' description 'conexión con el proveedor de computer' }
+    dep_pypi_playwright = lib 'playwright' { technology '1.58.0' description 'navegación y extracción automatizada' }
+    dep_pypi_scrapling = lib 'scrapling' { technology '0.4.7' description 'navegación y extracción automatizada (fijada a propósito)' }
+    dep_pypi_tavily_python = lib 'tavily-python' { technology '0.7.24' description 'búsqueda web' }
+    dep_pypi_yfinance = lib 'yfinance' { technology '1.8.0' description 'datos de Yahoo Finance' }
+    dep_pypi_edgartools = lib 'edgartools' { technology '5.62.1' description 'documentos y estados de la SEC' }
+    dep_pypi_pandas = lib 'pandas' { technology '3.0.3' description 'cálculo y datos tabulares' }
+    dep_pypi_numpy = lib 'numpy' { technology '2.4.6' description 'cálculo y datos tabulares' }
+    dep_pypi_exchange_calendars = lib 'exchange-calendars' { technology '4.13.2' description 'sesiones de mercados' }
+    dep_pypi_boto3 = lib 'boto3' { technology '1.43.14' description 'almacenamiento compatible S3' }
+    dep_pypi_pydantic = lib 'pydantic' { technology '2.14.2' description 'validación de modelos' }
+    dep_npm_web_react = lib 'react' { technology '19.3.0' description 'renderizado web' }
+    dep_npm_web_react_dom = lib 'react-dom' { technology '19.3.0' description 'renderizado web' }
+    dep_npm_web_vite = lib 'vite' { technology '8.3.1' description 'servidor de desarrollo y build' }
+    dep_npm_web_tailwindcss = lib 'tailwindcss' { technology '4.3.3' description 'compilación de estilos' }
+    dep_npm_web_tanstack_react_query = lib '@tanstack/react-query' { technology '5.103.2' description 'estado y caché de peticiones' }
+    dep_npm_web_react_router = lib 'react-router' { technology '8.4.0' description 'navegación de la SPA' }
+    dep_npm_web_lightweight_charts = lib 'lightweight-charts' { technology '5.2.1' description 'gráficos de cotizaciones y canvas' }
+    dep_npm_web_recharts = lib 'recharts' { technology '3.10.1' description 'visualización de datos' }
+    dep_npm_web_monaco_editor_react = lib '@monaco-editor/react' { technology '4.7.0' description 'editor de código' }
+    dep_npm_web_i18next = lib 'i18next' { technology '26.4.2' description 'traducciones de interfaz' }
+    dep_npm_web_zod = lib 'zod' { technology '4.6.5' description 'validación de modelos' }
+    dep_npm_web_framer_motion = lib 'framer-motion' { technology '13.4.4' description 'animación de interfaz' }
+    dep_npm_web_mermaid = lib 'mermaid' { technology '12.2.0' description 'diagramas' }
+    dep_npm_web_supabase_supabase_js = lib '@supabase/supabase-js' { technology '2.117.2' description 'cliente y sesiones Supabase' }
+    dep_npm_web_sentry_react = lib '@sentry/react' { technology '11.11.0' description 'telemetría de errores' }
+    dep_npm_web_vitest = lib 'vitest' { technology '5.0.2' description 'ejecución de pruebas' }
+    dep_npm_web_playwright_test = lib '@playwright/test' { technology '1.63.0' description 'pruebas de navegador' }
+    dep_npm_web_typescript = lib 'typescript' { technology '@typescript/typescript6@6.0.2' description 'compilación y tipos' }
+    dep_npm_web_eslint = lib 'eslint' { technology '10.11.0' description 'análisis estático y formato' }
+    dep_npm_desktop_electron = lib 'electron' { technology '43.4.0' description 'runtime del escritorio' }
+    dep_npm_desktop_electron_builder = lib 'electron-builder' { technology '26.15.3' description 'instaladores de escritorio' }
+    dep_npm_desktop_electron_updater = lib 'electron-updater' { technology '6.8.9' description 'actualizaciones de escritorio' }
+    dep_npm_cli_esbuild = lib 'esbuild' { technology '0.25.12' description 'bundle del CLI' }
+    dep_npm_cli_typescript = lib 'typescript' { technology '5.9.3' description 'compilación y tipos' }
+    dep_npm_cli_vitest = lib 'vitest' { technology '3.2.7' description 'ejecución de pruebas' }
+    dep_cargo_tokio = lib 'tokio' { technology '1.54.1' description 'ejecución asíncrona' }
+    dep_cargo_russh = lib 'russh' { technology '0.64.1' description 'túnel y servidor SSH' }
+    dep_cargo_rustls = lib 'rustls' { technology '0.23.46' description 'transporte TLS' }
+    dep_cargo_clap = lib 'clap' { technology '4.6.7' description 'argumentos de terminal' }
+    dep_cargo_serde = lib 'serde' { technology '1.0.229' description 'serialización' }
+    dep_cargo_ureq = lib 'ureq' { technology '3.5.0' description 'cliente HTTP' }
+    dep_cargo_tracing = lib 'tracing' { technology '0.1.44' description 'registro estructurado y trazas' }
+  }
+  deps.dep_pypi_langchain -> la.harness 'usada por'
+  deps.dep_pypi_langgraph -> la.harness 'usada por'
+  deps.dep_pypi_langgraph_checkpoint_postgres -> la.harness 'usada por'
+  deps.dep_pypi_langchain_anthropic -> la.harness 'usada por'
+  deps.dep_pypi_langchain_openai -> la.harness 'usada por'
+  deps.dep_pypi_langchain_google_genai -> la.harness 'usada por'
+  deps.dep_pypi_deepagents -> la.harness 'usada por'
+  deps.dep_pypi_mcp -> la.harness 'usada por'
+  deps.dep_pypi_fastapi -> la.server 'usada por'
+  deps.dep_pypi_uvicorn -> la.server 'usada por'
+  deps.dep_pypi_psycopg -> la.server 'usada por'
+  deps.dep_pypi_alembic -> la.server 'usada por'
+  deps.dep_pypi_redis -> la.server 'usada por'
+  deps.dep_pypi_pyjwt -> la.server 'usada por'
+  deps.dep_pypi_sentry_sdk -> la.server 'usada por'
+  deps.dep_pypi_structlog -> la.server 'usada por'
+  deps.dep_pypi_httpx -> la.server 'usada por'
+  deps.dep_pypi_websockets -> la.server 'usada por'
+  deps.dep_pypi_croniter -> la.server 'usada por'
+  deps.dep_pypi_daytona -> la.sandbox 'usada por'
+  deps.dep_pypi_e2b -> la.sandbox 'usada por'
+  deps.dep_pypi_aiodocker -> la.sandbox 'usada por'
+  deps.dep_pypi_asyncssh -> la.sandbox 'usada por'
+  deps.dep_pypi_playwright -> la.sandbox 'usada por'
+  deps.dep_pypi_scrapling -> la.tools 'usada por'
+  deps.dep_pypi_tavily_python -> la.tools 'usada por'
+  deps.dep_pypi_yfinance -> la.tools 'usada por'
+  deps.dep_pypi_edgartools -> la.tools 'usada por'
+  deps.dep_pypi_pandas -> la.tools 'usada por'
+  deps.dep_pypi_numpy -> la.tools 'usada por'
+  deps.dep_pypi_exchange_calendars -> la.tools 'usada por'
+  deps.dep_pypi_boto3 -> la.tools 'usada por'
+  deps.dep_pypi_pydantic -> la.tools 'usada por'
+  deps.dep_npm_web_react -> la.web 'usada por'
+  deps.dep_npm_web_react_dom -> la.web 'usada por'
+  deps.dep_npm_web_vite -> la.web 'usada por'
+  deps.dep_npm_web_tailwindcss -> la.web 'usada por'
+  deps.dep_npm_web_tanstack_react_query -> la.web 'usada por'
+  deps.dep_npm_web_react_router -> la.web 'usada por'
+  deps.dep_npm_web_lightweight_charts -> la.web 'usada por'
+  deps.dep_npm_web_recharts -> la.web 'usada por'
+  deps.dep_npm_web_monaco_editor_react -> la.web 'usada por'
+  deps.dep_npm_web_i18next -> la.web 'usada por'
+  deps.dep_npm_web_zod -> la.web 'usada por'
+  deps.dep_npm_web_framer_motion -> la.web 'usada por'
+  deps.dep_npm_web_mermaid -> la.web 'usada por'
+  deps.dep_npm_web_supabase_supabase_js -> la.web 'usada por'
+  deps.dep_npm_web_sentry_react -> la.web 'usada por'
+  deps.dep_npm_web_vitest -> la.web 'usada por'
+  deps.dep_npm_web_playwright_test -> la.web 'usada por'
+  deps.dep_npm_web_typescript -> la.web 'usada por'
+  deps.dep_npm_web_eslint -> la.web 'usada por'
+  deps.dep_npm_desktop_electron -> la.desktop 'usada por'
+  deps.dep_npm_desktop_electron_builder -> la.desktop 'usada por'
+  deps.dep_npm_desktop_electron_updater -> la.desktop 'usada por'
+  deps.dep_npm_cli_esbuild -> la.cli 'usada por'
+  deps.dep_npm_cli_typescript -> la.cli 'usada por'
+  deps.dep_npm_cli_vitest -> la.cli 'usada por'
+  deps.dep_cargo_tokio -> la.helper 'usada por'
+  deps.dep_cargo_russh -> la.helper 'usada por'
+  deps.dep_cargo_rustls -> la.helper 'usada por'
+  deps.dep_cargo_clap -> la.helper 'usada por'
+  deps.dep_cargo_serde -> la.helper 'usada por'
+  deps.dep_cargo_ureq -> la.helper 'usada por'
+  deps.dep_cargo_tracing -> la.helper 'usada por'
+  langs = system 'Lenguajes del repo' {
+    description 'Archivos y líneas por lenguaje en la rama custom (stack-inventory.json).'
+    lang_python = lib 'Python' { technology '1.321.037 líneas · 4.275 archivos' }
+    lang_tsx = lib 'TSX' { technology '330.173 líneas · 1.901 archivos' }
+    lang_typescript = lib 'TypeScript' { technology '320.398 líneas · 2.365 archivos' }
+    lang_json = lib 'JSON' { technology '60.566 líneas · 175 archivos' }
+    lang_javascript = lib 'JavaScript' { technology '57.894 líneas · 211 archivos' }
+    lang_markdown = lib 'Markdown' { technology '29.546 líneas · 176 archivos' }
+    lang_css = lib 'CSS' { technology '29.207 líneas · 144 archivos' }
+    lang_yaml = lib 'YAML' { technology '20.601 líneas · 58 archivos' }
+    lang_lock = lib 'Lock' { technology '11.781 líneas · 5 archivos' }
+    lang_rust = lib 'Rust' { technology '10.578 líneas · 42 archivos' }
+  }
+  tools_env = system 'Programas necesarios' {
+    description 'Programas del entorno local y si están instalados en la máquina donde se generó este catálogo.'
+    prog_docker = tool 'docker' { technology 'Docker version 29.10.1, build c48360f' description 'Ejecuta Postgres, Redis, backend, frontend y sandboxes (make up). Obligatorio.' }
+    prog_python = tool 'python' { technology 'Python 3.13.12' description 'Backend ≥3.13.' }
+    prog_uv = tool 'uv' { technology 'uv 0.13.13 (f213d1e48 2026-12-04 x86_64-pc-windows-msvc)' description 'Gestor de dependencias Python (uv.lock).' }
+    prog_node = tool 'node' { technology 'v24.22.3' description 'Web, CLI y desktop (≥22).' }
+    prog_pnpm = tool 'pnpm' { technology '11.25.0' description 'Gestor JS del monorrepo.' }
+    prog_make = tool 'make' { technology 'GNU Make 4.4.1' description 'Atajos: make up/down/test/lint/migrate.' }
+    prog_git = tool 'git' { technology 'git version 2.56.1.windows.2' description 'Fork y sincronización con upstream.' }
+    prog_cargo = tool 'cargo' { technology 'cargo 1.100.1 (3acc79c0c 2026-11-05)' description 'Compila el helper Rust.' }
+    prog_ollama = tool 'ollama' { technology 'ollama version is 0.40.23' description 'Modelos locales (opcional).' }
+    prog_gh = tool 'gh' { technology 'gh version 2.106.1 (2026-12-04)' description 'GitHub CLI: fork, Actions.' }
+    prog_likec4 = tool 'likec4' { technology 'likec4 1.62.0' description 'Genera este diagrama (en docs/architecture).' }
+  }
+  tools_env.prog_docker -> la.pg 'necesario para'
+  tools_env.prog_python -> la.server 'necesario para'
+  tools_env.prog_uv -> la.server 'necesario para'
+  tools_env.prog_node -> la.web 'necesario para'
+  tools_env.prog_pnpm -> la.web 'necesario para'
+  tools_env.prog_make -> la.server 'necesario para'
+  tools_env.prog_git -> la.server 'necesario para'
+  tools_env.prog_cargo -> la.helper 'necesario para'
+  tools_env.prog_ollama -> llmv 'necesario para'
+  tools_env.prog_gh -> dev.gh 'necesario para'
+  tools_env.prog_likec4 -> la 'necesario para'
+  extend la { caddy = service 'Caddy (imagen web de producción)' { technology 'caddy 2.10 · puerto 8080 · uid 65532' description 'Sirve la SPA y enruta /api, /v1/egress, /ws y /health al backend (deploy/Dockerfile.web, target serve).' } }
+  la.caddy -> la.server.api 'proxy'
+  la.caddy -> la.web 'sirve los estáticos'
+  extend dev.ci {
+    wf_claude_code_review = tool 'claude-code-review' { description '.github/workflows/claude-code-review.yml:23' }
+    wf_claude = tool 'claude' { description '.github/workflows/claude.yml:3' }
+    wf_cli_release = tool 'cli-release' { description '.github/workflows/cli-release.yml:14' }
+    wf_desktop_build = tool 'desktop-build' { description '.github/workflows/desktop-build.yml:26' }
+    wf_desktop_nightly = tool 'desktop-nightly' { description '.github/workflows/desktop-nightly.yml:20' }
+    wf_desktop_release = tool 'desktop-release' { description '.github/workflows/desktop-release.yml:20' }
+    wf_fork_integration = tool 'fork-integration' { description '.github/workflows/fork-integration.yml:23' }
+    wf_helper = tool 'helper' { description '.github/workflows/helper.yml:9' }
+    wf_release = tool 'release' { description '.github/workflows/release.yml:3' }
+    wf_sandbox_image = tool 'sandbox-image' { description '.github/workflows/sandbox-image.yml:3' }
+    wf_sandbox_integration = tool 'sandbox-integration' { description '.github/workflows/sandbox-integration.yml:14' }
+    wf_sync_upstream = tool 'sync-upstream' { description '.github/workflows/sync-upstream.yml:2' }
+    wf_test = tool 'test' { description '.github/workflows/test.yml:3' }
+    wf_yahoo_live = tool 'yahoo-live' { description '.github/workflows/yahoo-live.yml:9' }
+  }
+  extend la.sandbox.runtimes.toolset {
+    unit_chrome_policy = lib 'chrome-policy' { description 'src/harness/core/sandbox/toolset_runtime/units.json:6' }
+    unit_chrome_for_testing = lib 'chrome-for-testing' { description 'src/harness/core/sandbox/toolset_runtime/units.json:63' }
+    unit_agent_browser = lib 'agent-browser' { description 'src/harness/core/sandbox/toolset_runtime/units.json:73' }
+    unit_pyav = lib 'pyav' { description 'src/harness/core/sandbox/toolset_runtime/units.json:101' }
+  }
+  extend la.sandbox { image_packages = lib 'Paquetes de la imagen del sandbox' { technology 'Dockerfile.sandbox' description '41 paquetes: aiohttp, beautifulsoup4, cryptography, defusedxml, edgartools, exchange-calendars, fastapi, firecrawl-anydoc, html-to-markdown, httpx[http2], ironcalc, lxml, markitdown[docx,pptx,xlsx], matplotlib, mcp, numpy, opencv-python-headless, openpyxl, pandas, pdfplumber, pillow, playwright, plotly, pypdf, python-docx, python-pptx, pyyaml, reportlab, requests, scikit-image, scikit-learn, scipy, scrapling[all], seaborn, statsmodels, tabulate, tqdm, trafilatura, xlrd, yfinance, youtube-transcript-api' } }
+  extend la.tools {
+    plugin_alternative_data = service 'Plugin alternative_data' { technology 'plugins/alternative_data' description 'Servidores: x_api, scrape. Skills: browser, web-scraping, x-api' }
+    plugin_firecrawl = service 'Plugin firecrawl' { technology 'plugins/firecrawl' description 'Servidores: firecrawl. Skills: data-catalog' }
+    plugin_langalpha_deliverables = service 'Plugin langalpha_deliverables' { technology 'plugins/langalpha_deliverables' description 'Servidores: sin servidores. Skills: chart-annotation, chart-layout, dashboard-page, docx, html-report, inline-widget, interactive-dashboard, pdf, pptx, ui-design, xlsx' }
+    plugin_langalpha_market_data = service 'Plugin langalpha_market_data' { technology 'plugins/langalpha_market_data' description 'Servidores: price_data, fundamentals, macro, options. Skills: ninguna' }
+    plugin_langalpha_research = service 'Plugin langalpha_research' { technology 'plugins/langalpha_research' description 'Servidores: sin servidores. Skills: 3-statements, catalyst-calendar, check-deck, check-model, company-profile, competitive-analysis, comps-analysis, dcf-model, earnings-analysis, earnings-preview, idea-generation, impact-analysis, initiating-coverage, market-watch, model-update, morning-note, portfolio-diagnosis, research-conventions, sector-overview, thesis-tracker, trade-pitch' }
+    plugin_langalpha_service = service 'Plugin langalpha_service' { technology 'plugins/langalpha_service' description 'Servidores: sin servidores. Skills: knowledge-base, langalpha-doc, onboarding, order-execution, org-catalog, run-workflow' }
+    plugin_yfinance = service 'Plugin yfinance' { technology 'plugins/yfinance' description 'Servidores: yf_price, yf_market, yf_fundamentals, yf_analysis. Skills: ninguna' }
+  }
+  k8s = system 'Kubernetes (deploy/k8s)' {
+    description 'Kit kustomize: backend uid 10001 y web (Caddy) uid 65532, ambos con raíz de solo lectura.'
+    k8s_deployment_backend = tool 'Deployment backend' { description 'deploy/k8s/base/backend.yaml:11' }
+    k8s_service_backend = tool 'Service backend' { description 'deploy/k8s/base/backend.yaml:231' }
+    k8s_poddisruptionbudget_backend = tool 'PodDisruptionBudget backend' { description 'deploy/k8s/base/backend.yaml:248' }
+    k8s_deployment_web = tool 'Deployment web' { description 'deploy/k8s/base/web.yaml:8' }
+    k8s_service_web = tool 'Service web' { description 'deploy/k8s/base/web.yaml:82' }
+    k8s_httproute_langalpha = tool 'HTTPRoute langalpha' { description 'deploy/k8s/components/gateway-api/app.yaml:2' }
+    k8s_httproute_langalpha_preview = tool 'HTTPRoute langalpha-preview' { description 'deploy/k8s/components/gateway-api/preview/preview.yaml:2' }
+    k8s_httproute_langalpha_sandbox = tool 'HTTPRoute langalpha-sandbox' { description 'deploy/k8s/components/gateway-api/sandbox/sandbox.yaml:4' }
+    k8s_ingress_langalpha = tool 'Ingress langalpha' { description 'deploy/k8s/components/ingress/app.yaml:2' }
+    k8s_ingress_langalpha_preview = tool 'Ingress langalpha-preview' { description 'deploy/k8s/components/ingress/preview/preview.yaml:7' }
+    k8s_ingress_langalpha_sandbox = tool 'Ingress langalpha-sandbox' { description 'deploy/k8s/components/ingress/sandbox/sandbox.yaml:5' }
+    k8s_networkpolicy_langalpha_default_deny_ingress = tool 'NetworkPolicy langalpha-default-deny-ingress' { description 'deploy/k8s/components/network-policy/policies.yaml:8' }
+    k8s_networkpolicy_langalpha_from_edge = tool 'NetworkPolicy langalpha-from-edge' { description 'deploy/k8s/components/network-policy/policies.yaml:21' }
+    k8s_networkpolicy_langalpha_backend_ingress = tool 'NetworkPolicy langalpha-backend-ingress' { description 'deploy/k8s/components/network-policy/policies.yaml:46' }
+    k8s_networkpolicy_langalpha_ssh_gateway_ingress = tool 'NetworkPolicy langalpha-ssh-gateway-ingress' { description 'deploy/k8s/components/network-policy/policies.yaml:71' }
+    k8s_networkpolicy_langalpha_postgres_ingress = tool 'NetworkPolicy langalpha-postgres-ingress' { description 'deploy/k8s/components/network-policy/policies.yaml:95' }
+    k8s_networkpolicy_langalpha_redis_ingress = tool 'NetworkPolicy langalpha-redis-ingress' { description 'deploy/k8s/components/network-policy/policies.yaml:118' }
+    k8s_networkpolicy_langalpha_egress_in_cluster = tool 'NetworkPolicy langalpha-egress-in-cluster' { description 'deploy/k8s/components/network-policy/policies.yaml:142' }
+    k8s_networkpolicy_langalpha_backend_namespace_egress = tool 'NetworkPolicy langalpha-backend-namespace-egress' { description 'deploy/k8s/components/network-policy/policies.yaml:197' }
+    k8s_networkpolicy_langalpha_external_data = tool 'NetworkPolicy langalpha-external-data' { description 'deploy/k8s/components/network-policy/policies.yaml:215' }
+    k8s_networkpolicy_langalpha_external_redis = tool 'NetworkPolicy langalpha-external-redis' { description 'deploy/k8s/components/network-policy/policies.yaml:239' }
+    k8s_networkpolicy_langalpha_internet_egress = tool 'NetworkPolicy langalpha-internet-egress' { description 'deploy/k8s/components/network-policy/policies.yaml:261' }
+    k8s_deployment_ssh_gateway = tool 'Deployment ssh-gateway' { description 'deploy/k8s/components/ssh-gateway/ssh-gateway.yaml:2' }
+    k8s_service_ssh_gateway = tool 'Service ssh-gateway' { description 'deploy/k8s/components/ssh-gateway/ssh-gateway.yaml:135' }
+    k8s_service_ssh_gateway_dial = tool 'Service ssh-gateway-dial' { description 'deploy/k8s/components/ssh-gateway/ssh-gateway.yaml:159' }
+    k8s_statefulset_postgres = tool 'StatefulSet postgres' { description 'deploy/k8s/components/try-it-data/postgres.yaml:3' }
+    k8s_service_postgres = tool 'Service postgres' { description 'deploy/k8s/components/try-it-data/postgres.yaml:104' }
+    k8s_deployment_redis = tool 'Deployment redis' { description 'deploy/k8s/components/try-it-data/redis.yaml:3' }
+    k8s_service_redis = tool 'Service redis' { description 'deploy/k8s/components/try-it-data/redis.yaml:79' }
+  }
+  k8s -> la.server.api 'despliega el backend'
+  k8s -> la.caddy 'despliega la web'
+}
+views {
+  view llm_providers of llmv { title 'Proveedores LLM por tipo de acceso'  include *, llmv.* }
+  view mcp_servers of la.tools.mcp { title 'Servidores MCP (11) y sus credenciales'  include *, x_social, mkt, search }
+  view integrations {
+    title 'Integraciones externas'
+    include brokers, mkt, search, channelGateway, objectStore, apns, x_social, brokers.*, mkt.*, search.*, channelGateway.*, objectStore.*
+  }
+  view observability { title 'Observabilidad'  include la.obs, la.obs.*, la.server.api }
+  view dependencies { title 'Dependencias clave por componente'  include deps, deps.*, la.web, la.desktop, la.cli, la.helper, la.server, la.harness, la.tools, la.sandbox }
+  view languages { title 'Lenguajes'  include langs, langs.* }
+  view k8s_view { title 'Kubernetes'  include k8s, k8s.*, la.caddy, la.server.api, la.pg }
+  view plugins_view of la.tools { title 'Plugins y skills'  include * }
+  view programs { title 'Programas necesarios'  include tools_env, tools_env.*, la.server, la.web, la.helper, la.pg, llmv, dev.gh }
+}
