@@ -1,7 +1,7 @@
 views {
   view index {
     title 'LangAlpha · panorama'
-    include user, creator, la, llmv, mkt, search, supa, brokers, dev
+    include user, creator, la, llmv, mkt, search, supa, brokers, dev, hosted, docs, ollama
   }
   view containers of la {
     title 'LangAlpha · contenedores'

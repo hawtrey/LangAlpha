@@ -98,6 +98,9 @@ model {
   mkt = external 'Datos de mercado' { description 'yfinance, FMP, EDGAR, tickertick, LangAlpha Data.' }
   search = external 'Búsqueda y scraping' { description 'Tavily, Firecrawl, scrapling.' }
   supa = external 'Supabase' { description 'Auth del frontend.' }
+  hosted = external 'Plataforma alojada langalpha.ai' { description 'Servicio comercial en AWS US East: computers cloud, gateway de canales (Slack, Discord, Telegram, Feishu, iMessage), datos de mercado en vivo y planes Free/Plus/Pro/Max por créditos.' }
+  docs = external 'docs.langalpha.ai' { description 'Documentación: conceptos, comparativas, ejemplos, CLI y API HTTP.' }
+  ollama = external 'Ollama / LM Studio / vLLM' { description 'Modelos locales: proveedor local con modelos dinámicos, solo en modo OSS (providers.json).' }
   brokers = external 'Brokers' { description 'Conexiones con órdenes gobernadas (grupo trading, solo vía tool directa).' }
 
   dev = system 'Desarrollo del creador' {
@@ -130,6 +133,9 @@ model {
   la.cli -> la.server.api 'REST'
   la.helper -> la.server.sshgw 'túnel'
   la.web -> supa 'login'
+  la.harness.llms -> ollama 'modelos locales (HOST_IP:11434)'
+  user -> hosted 'alternativa sin autoalojar'
+  hosted -> la.server.api 'mismo producto, en cloud'
 
   la.server.api -> la.server.auth 'valida'
   la.server.auth -> supa 'JWT'

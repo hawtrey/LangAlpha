@@ -2,7 +2,7 @@
 
 Cada punto indica su fuente: **[código]** = lo abrí y lo comprobé; **[doc]** = lo leí en un `AGENTS.md`/README del repo y no lo contrasté con el código. Al final, lo que no hice.
 
-Índice: 1 Capas · 2 Un turno de chat · 3 El agente · 4 PTC y MCP · 5 Sandboxes y computers · 6 Multi-worker · 7 Base de datos · 8 Packs · 9 Lo que el agente "ve" · 10 Clientes · 11 Seguridad · 12 Modelos LLM · 13 Datos de mercado · 14 Toolchain, CI y despliegue · 15 Cómo trabaja el creador · 16 Extender sin conflictos · 17 Puntos frágiles · 18 Qué no verifiqué
+Índice: 19 Producto y web oficial (al final) · 20 Montar el stack (ver `STACK-SETUP.md`) · 1 Capas · 2 Un turno de chat · 3 El agente · 4 PTC y MCP · 5 Sandboxes y computers · 6 Multi-worker · 7 Base de datos · 8 Packs · 9 Lo que el agente "ve" · 10 Clientes · 11 Seguridad · 12 Modelos LLM · 13 Datos de mercado · 14 Toolchain, CI y despliegue · 15 Cómo trabaja el creador · 16 Extender sin conflictos · 17 Puntos frágiles · 18 Qué no verifiqué
 
 ---
 
@@ -165,3 +165,23 @@ Verdad en Postgres (ledger de runs + locks advisory); Redis solo coordinación y
 - Lo marcado **[doc]** viene de los `AGENTS.md`, que el propio repo advierte que pueden envejecer.
 - La lista de tablas es parcial, de una búsqueda de texto (no de una base viva). Los recuentos de workflows y tests son de archivos, no de casos.
 - Las tecnologías del creador son una deducción del repo.
+
+## 19. Producto y web oficial (langalpha.ai, docs.langalpha.ai) **[web, 2026-12-17]**
+
+Fuente: lo que devolvieron las páginas; no verifiqué precios ni cifras con otra fuente.
+
+- **Qué dicen que es:** "el harness open source para trading agéntico". Agentes con workspace (notas y archivos) que pueden trabajar días o semanas; despiertan por alertas de precio, horas programadas o ejecución de órdenes; un Chief of Staff reparte trabajo a analistas por workspace, con workflows de hasta **64 agentes**; un panel *Sources* registra cada llamada a datos con un SHA-256 del resultado.
+- **Canales (solo alojado):** iMessage, Slack, Telegram, Discord, Feishu.
+- **Brókers:** Robinhood, Interactive Brokers, moomoo, Webull; las capacidades varían (Webull no ofrece órdenes reales). Permisos de trading desde "sin trading" hasta autonomía total; las órdenes reales piden aprobación por defecto.
+- **Datos:** EE. UU. en directo; A-shares con cotización en tiempo real; resto del mundo y opciones de EE. UU. con 15 min de retraso. **53 tools integradas, 26 vendors conectables, ~500 fuentes de catálogo.**
+- **Precios (alojado):** Free $0 (1.000 créditos/mes), Plus $20 (18.000), Pro $40 (38.000), Max $100 o $200 (100.000 o 220.000). Con tu propia suscripción (Claude, ChatGPT, Grok) o un plan de código (Kimi, GLM, MiniMax, OpenCode Go) el uso del modelo no consume créditos. 1 USD = 1.000 créditos (`providers.json`).
+- **Dónde corre:** alojado en AWS US East con computers en la nube; auto-hospedado con Docker o en un Mac/Linux por SSH; app de escritorio para macOS, Windows y Linux (iOS "próximamente").
+- **Búsqueda web:** Tavily, Exa, Serper y otros, más Firecrawl.
+- **Enlaces:** plataforma `platform.langalpha.ai/login`, descargas `langalpha.ai/download`, docs `docs.langalpha.ai`, contacto `contact@ginlix.ai`.
+- **Estructura de la documentación:** conceptos (Computers, Sandboxes y SSH, Workspaces, Hilos y turnos, Chief of Staff y Analistas, Archivos y persistencia, Memoria/memos/scratchpad, Skills, Plugins/MCP/PTC, Modelos y claves, modo Claude Code, Brókers y órdenes, Automatizaciones/wakeups, Apps de chat, Compartir), comparativas ("¿Automatización o wakeup?", "¿Skill, plugin o MCP?"), ejemplos (informe inicial, preview de resultados, modelos de valoración, portfolio) y referencia de CLI y API HTTP.
+- **Diferencias alojado vs auto-hospedado:** ver `STACK-SETUP.md` §5.
+- **Frontend `web/`** (la app, no la web comercial): ver §10.
+
+## 20. Montar el stack
+
+Ver [STACK-SETUP.md](STACK-SETUP.md): requisitos comprobados en esta máquina (el demonio de Docker no estaba arrancado), pasos de `make up`, claves, el proveedor local `ollama` y riesgos.
